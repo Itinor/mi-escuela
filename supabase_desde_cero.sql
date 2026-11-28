@@ -441,7 +441,7 @@ end $$;
 create or replace function public.nueva_llave(p_persona uuid) returns text language plpgsql security definer set search_path = public, extensions as $$
 declare llave text;
 begin
-  select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', 1 + (get_byte(b, i) % 56), 1), '') into llave
+  select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', 1 + (get_byte(b, i) % 55), 1), '') into llave
   from (select extensions.gen_random_bytes(24) b) x, generate_series(0, 23) i;
   update public.llaves set usada_en = now() where persona_id = p_persona and usada_en is null;   -- la anterior deja de servir
   insert into public.llaves (huella, persona_id) values (encode(extensions.digest(llave, 'sha256'), 'hex'), p_persona);

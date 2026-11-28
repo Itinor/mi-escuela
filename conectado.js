@@ -121,7 +121,8 @@ function vistaEntrar(msg) {
     try { await db().entrar(f.querySelector('#eu').value, f.querySelector('#ep').value); C.yo = null; C.cache = {}; location.hash = '#c'; if (location.hash === '#c') pintarConectado('c'); }
     catch (x) {
       let msg = 'No se pudo entrar: ' + (x.message || x);
-      if (/invalid/i.test(x.message || '')) { const n = db().diagnostico ? await db().diagnostico().catch(() => null) : 1;
+      if (/banned/i.test(x.message || '')) msg = 'Esta cuenta está dada de baja. Si es un error, habla con la dirección.';
+      else if (/invalid/i.test(x.message || '')) { const n = db().diagnostico ? await db().diagnostico().catch(() => null) : 1;
         msg = !n ? 'La base de datos todavía no tiene las cuentas: falta pegar y correr supabase.sql en el SQL Editor de Supabase.' : 'Usuario o contraseña incorrectos.'; }
       err.textContent = msg; b.disabled = false; b.textContent = 'Entrar'; }
   };
@@ -138,13 +139,19 @@ function navDe(yo) {
   if (yo.rol === 'alumno') return [['c/inicio', 'Inicio', 'inicio'], ['c/tareas', yo.nivel === 'primaria' ? 'Mis tareas' : 'Tareas', 'act'], ...(yo.nivel === 'primaria' ? [] : [['c/mensajes', 'Mensajes', 'msg']])];
   if (yo.rol === 'padre') return [['c/hijo', 'Resumen', 'inicio'], ['c/hijo/mensajes', 'Mensajes', 'msg']];
   if (yo.rol === 'profesor') return [['c/grupos', 'Mis grupos', 'perfil'], ...(C.cache.misGrupos || []).map(g => [`c/g/${g.id}/lista`, g.nombre + (g.materia.startsWith('Grupo') ? '' : ' · ' + g.materia), 'lista'])];
-  return [['c/admin', 'Resumen', 'tray'], ['c/admin/alumnos', 'Alumnos', 'perfil'], ['c/admin/grupos', 'Grupos', 'lista'], ['c/admin/accesos', 'Accesos', 'candado'], ['c/admin/calendario', 'Calendario escolar', 'cal'], ['c/admin/pagos', 'Pagos', 'pagos'], ['c/admin/avisos', 'Avisos', 'msg'], ['c/admin/profesores', 'Profesores', 'lista']];
+  if (!puedeVerDatos(yo)) return [['c/admin/personal', 'Personal', 'perfil']];
+  return [['c/admin', 'Resumen', 'tray'], ['c/admin/alumnos', 'Alumnos', 'perfil'], ['c/admin/grupos', 'Grupos', 'lista'], ['c/admin/accesos', 'Accesos', 'candado'], ['c/admin/calendario', 'Calendario escolar', 'cal'], ['c/admin/pagos', 'Pagos', 'pagos'], ['c/admin/avisos', 'Avisos', 'msg'], ['c/admin/profesores', 'Profesores', 'lista'], ['c/admin/personal', 'Personal', 'perfil']];
 }
+// Personal de la escuela: cargos y el interruptor «ver datos»
+const CARGOS = {director: 'Dirección', subdirector: 'Subdirección', 'control escolar': 'Control escolar', 'trabajo social': 'Trabajo social', prefectura: 'Prefectura', coordinacion: 'Coordinación', otro: 'Personal administrativo', mantenimiento: 'Mantenimiento'};
+const cargoTxt = c => CARGOS[c] || (c ? c[0].toUpperCase() + c.slice(1) : 'Administración');
+const puedeVerDatos = yo => yo.rol !== 'admin' || ((yo.ver_datos ?? true) && (yo.estado || 'activo') === 'activo');
+const dirige = yo => ['director', 'mantenimiento'].includes(yo.cargo);
 function marcoC(ruta, titulo, html) {
   const yo = C.yo, nav = navDe(yo), clase = {profesor: 'prof', padre: 'padre', admin: 'admin', alumno: ''}[yo.rol];
   const activo = k => k === ruta || (ruta.startsWith('c/g/') && k.startsWith(ruta.split('/').slice(0, 3).join('/') + '/')) || (k === 'c/hijo' && ruta === 'c/hijo');
-  const rolTxt = {alumno: `${NIVELES[yo.nivel] || ''} · ${yo.grado || ''}`, padre: yo.grado || 'Familia', profesor: `Profesor · ${NIVELES[yo.nivel] || ''}`, admin: 'Administración'}[yo.rol];
-  const inf = yo.rol === 'admin' ? [nav[0], nav[2], nav[3]] : nav.slice(0, 3);
+  const rolTxt = {alumno: `${NIVELES[yo.nivel] || ''} · ${yo.grado || ''}`, padre: yo.grado || 'Familia', profesor: `Profesor · ${NIVELES[yo.nivel] || ''}`, admin: cargoTxt(yo.cargo)}[yo.rol];
+  const inf = (yo.rol === 'admin' ? [nav[0], nav[2], nav[3]] : nav.slice(0, 3)).filter(Boolean);
   document.getElementById('raiz').innerHTML = `
   <div class="app ${clase}">
    <aside class="lateral"><div class="logo"><b>me</b><span>miescuela.com</span></div>
@@ -174,6 +181,7 @@ async function pintarConectado(r) {
     if (yo.rol === 'alumno') { if (r === 'c/tareas') return await vAlumnoTareas(); if (r === 'c/mensajes' && yo.nivel !== 'primaria') return await vMensajes('c/mensajes'); return await vAlumnoInicio(); }
     if (yo.rol === 'padre') { if (r === 'c/hijo/mensajes') return await vMensajes('c/hijo/mensajes'); return await vPadre(); }
     if (yo.rol === 'profesor') { if (p[1] === 'g' && C.cache.misGrupos.some(g => g.id === p[2])) return await vGrupo(p[2], p[3] || 'lista'); return await vProfGrupos(); }
+    if (yo.rol === 'admin' && (!puedeVerDatos(yo) || r === 'c/admin/personal')) return await vAdminPersonal();
     if (yo.rol === 'admin') { if (r === 'c/admin/alumnos') return await vAdminAlumnos(); if (r === 'c/admin/profesores') return await vAdminProfesores(); if (r === 'c/admin/avisos') return await vAdminAvisos(); if (r === 'c/admin/calendario') return await vAdminCalendario(); if (r === 'c/admin/grupos') return await vAdminGrupos(); if (r === 'c/admin/accesos') return await vAdminAccesos(); if (r === 'c/admin/pagos') return await vAdminPagos(); return await vAdmin(); }
   } catch (e) { marcoC(r, 'Error', fallo(e)); }
 }
@@ -470,11 +478,11 @@ async function vAdminAlumnos() {
        <div class="form"><label>Correo<input id="atc" type="email" placeholder="Para restablecer su contraseña si la olvida"></label><label>Teléfono<input id="att" placeholder="Opcional"></label></div>
               <button class="btn" type="submit">Guardar alumno</button>
 </form>
-      <div style="overflow-x:auto"><table><thead><tr><th>Alumno</th><th>Nivel</th><th class="ocultar-movil">Grupo</th><th class="num">Asistencia</th><th class="num ocultar-movil">Cuenta</th></tr></thead><tbody>${ver.map(a => `<tr><td>${esc(a.nombre)}${a.estado && a.estado !== 'activo' ? ` <span class="chip ${a.estado === 'baja' ? 'mal' : 'aviso'}">${a.estado === 'baja' ? 'Baja' : 'Transferido'}</span>` : ''}<br><span style="font-size:12px;color:var(--gris)">${esc(a.usuario || '')} · ${esc(a.grado || '')}</span></td><td>${NIVELES[a.nivel] || ''}</td><td class="ocultar-movil">${d.ins.filter(i => i.alumno_id === a.id).map(i => esc(d.grupos.find(g => g.id === i.grupo_id)?.nombre || i.grupo_id)).join(', ')}</td><td class="num">${asis(a.id) ?? '—'}${asis(a.id) != null ? ' %' : ''}</td><td class="num ocultar-movil">${a.auth_id ? '<span class="chip ok">Sí</span>' : '<span class="chip">No</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Nadie coincide.</td></tr>'}</tbody></table></div></section>`;
+      <div style="overflow-x:auto"><table><thead><tr><th>Alumno</th><th>Nivel</th><th class="ocultar-movil">Grupo</th><th class="num">Asistencia</th><th class="num ocultar-movil">Cuenta</th></tr></thead><tbody>${ver.map(a => `<tr><td><a href="#" data-ficha="${a.id}" style="color:inherit;font-weight:600">${esc(a.nombre)}</a>${a.estado && a.estado !== 'activo' ? ` <span class="chip ${a.estado === 'baja' ? 'mal' : 'aviso'}">${a.estado === 'baja' ? 'Baja' : 'Transferido'}</span>` : ''}<br><span style="font-size:12px;color:var(--gris)">${esc(a.usuario || '')} · ${esc(a.grado || '')}</span></td><td>${NIVELES[a.nivel] || ''}</td><td class="ocultar-movil">${d.ins.filter(i => i.alumno_id === a.id).map(i => esc(d.grupos.find(g => g.id === i.grupo_id)?.nombre || i.grupo_id)).join(', ')}</td><td class="num">${asis(a.id) ?? '—'}${asis(a.id) != null ? ' %' : ''}</td><td class="num ocultar-movil">${a.auth_id ? '<span class="chip ok">Sí</span>' : '<span class="chip">No</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Nadie coincide.</td></tr>'}</tbody></table></div></section>`;
     const sel = () => { const n = main().querySelector('#anl').value; main().querySelector('#agr').innerHTML = '<option value="">Sin grupo</option>' + [...new Map(d.grupos.filter(g => g.nivel === n).map(g => [g.nombre, g])).values()].sort((x, y) => x.nombre.localeCompare(y.nombre)).map(g => `<option value="${g.id}">${esc(g.nombre)}</option>`).join(''); };
     sel(); main().querySelector('#anl').onchange = sel;
     const q2 = main().querySelector('#aq'); q2.oninput = () => { filtroAdmin.q = q2.value; const p = q2.selectionStart; pinta(); const q3 = main().querySelector('#aq'); q3.focus(); q3.setSelectionRange(p, p); };
-    main().onclick = e => { const b = e.target.closest('#anv button'); if (b) { filtroAdmin.nivel = b.dataset.n; pinta(); } if (e.target.id === 'aalta') main().querySelector('#afalta').classList.toggle('oculto'); };
+    main().onclick = e => { const fi = e.target.closest('[data-ficha]'); if (fi) { e.preventDefault(); return fichaAlumno(d, fi.dataset.ficha); } const b = e.target.closest('#anv button'); if (b) { filtroAdmin.nivel = b.dataset.n; pinta(); } if (e.target.id === 'aalta') main().querySelector('#afalta').classList.toggle('oculto'); };
     main().querySelector('#afalta').onsubmit = async e => { e.preventDefault(); const f = e.target;
       try { const [p] = await db().insertar('personas', [{rol: 'alumno', nombre: f.querySelector('#an').value.trim(), nivel: f.querySelector('#anl').value, grado: f.querySelector('#ag').value.trim() || null, usuario: f.querySelector('#am').value.trim() || null}]);
         if (f.querySelector('#agr').value) { const g0 = d.grupos.find(g => g.id === f.querySelector('#agr').value); await db().insertar('inscripciones', d.grupos.filter(g => g.nivel === g0.nivel && g.nombre === g0.nombre).map(g => ({grupo_id: g.id, alumno_id: p.id}))); }
@@ -901,6 +909,80 @@ function hojaAccesos(items, titulo, correos = []) {
   d.querySelector('#hcerrar').onclick = () => { if (confirm('Al cerrar ya no se podrán volver a ver estas contraseñas. ¿Ya las imprimiste o anotaste?')) d.remove(); };
 }
 const ROL_TXT = {alumno: 'Alumno', padre: 'Familia', profesor: 'Profesor'};
+// ---------- Ficha del alumno (datos escolares y horario) ----------
+async function fichaAlumno(d, id) {
+  const a = d.P[id]; if (!a) return;
+  document.querySelector('.hoja-acc-fondo')?.remove();
+  const fondo = document.createElement('div'); fondo.className = 'hoja-acc-fondo';
+  fondo.innerHTML = `<div class="hoja-acc"><div class="hoja-papel">${cargando()}</div></div>`; document.body.appendChild(fondo);
+  const cerrar = () => fondo.remove();
+  fondo.onclick = e => { if (e.target === fondo || e.target.closest('#fcerrar')) cerrar(); };
+  const tut = await db().leer('tutores', {alumno_id: id}).catch(() => []);
+  const papas = tut.length ? porId(await db().leer('personas', {id: tut.map(t => t.padre_id)})) : {};
+  const gs = d.ins.filter(i => i.alumno_id === id).map(i => d.grupos.find(g => g.id === i.grupo_id)).filter(Boolean);
+  const salon = [...new Set(gs.map(g => g.nombre))].join(', ');
+  const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const clases = gs.flatMap(g => (g.horario || []).map(h => ({dia: +h.dia, ini: h.inicio, fin: h.fin, materia: g.materia, aula: g.aula, prof: d.P[g.profesor_id]?.nombre || ''}))).sort((x, y) => x.dia - y.dia || x.ini.localeCompare(y.ini));
+  const dias = [...new Set(clases.map(c => c.dia))];
+  const horas = [...new Set(clases.map(c => c.ini + '–' + c.fin))].sort();
+  const r = d.asis.filter(x => x.alumno_id === id), asis = pct(r.filter(x => x.estado !== 'F').length, r.length);
+  const edad = edadDe(a.fecha_nacimiento);
+  const dato = (t, v) => v ? `<div class="cv"><small>${t}</small><b style="font-size:15px">${v}</b></div>` : '';
+  fondo.querySelector('.hoja-papel').innerHTML = `
+    <div class="fila" style="align-items:flex-start"><div><h2 style="margin:0">${esc(a.nombre)}</h2><span style="color:var(--gris);font-size:14px">${NIVELES[a.nivel] || ''}${a.grado ? ' · ' + esc(a.grado) : ''}${salon ? ' · ' + esc(salon) : ''}</span></div><button class="btn sec" id="fcerrar" style="padding:8px 12px;font-size:13px">Cerrar</button></div>
+    <div class="ficha-datos">${dato('Matrícula', esc(a.usuario || '—'))}${dato('Estado', a.estado === 'baja' ? 'Baja' : a.estado === 'transferido' ? 'Transferido' : 'Activo')}${dato('Edad', edad != null ? edad + ' años' : '')}${dato('Asistencia (4 semanas)', asis != null ? asis + ' %' : '')}${dato('Cuenta', a.auth_id ? 'Sí entra' : 'Sin acceso')}</div>
+    <h3 style="margin:18px 0 8px">Horario</h3>
+    ${clases.length ? `<div style="overflow-x:auto"><table class="horario-f"><thead><tr><th>Hora</th>${dias.map(x => `<th>${DIAS[x]}</th>`).join('')}</tr></thead><tbody>${horas.map(hh => `<tr><td style="white-space:nowrap;color:var(--gris)">${hh}</td>${dias.map(x => { const c = clases.filter(c => c.dia === x && c.ini + '–' + c.fin === hh); return `<td>${c.map(c => `<b>${esc(c.materia)}</b><span>${esc(c.prof)}${c.aula ? ' · ' + esc(c.aula) : ''}</span>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vacio" style="margin:0">Todavía no está en ningún grupo con horario.</p>'}
+    <h3 style="margin:18px 0 8px">Mamá, papá o tutor</h3>
+    <div class="lista">${tut.map(t => { const p = papas[t.padre_id] || {}; return `<div class="it"><div class="t"><b>${esc(p.nombre || 'Tutor')}</b><span>${esc(t.parentesco || 'Tutor')}${p.telefono ? ' · ' + esc(p.telefono) : ''}${p.correo ? ' · ' + esc(p.correo) : ''}</span></div></div>`; }).join('') || '<p class="vacio" style="margin:0">Sin tutor registrado.</p>'}</div>`;
+}
+
+// ---------- Personal de la escuela ----------
+const estPersonal = {abierto: null};
+async function vAdminPersonal() {
+  marcoC('c/admin/personal', 'Personal', cargando());
+  const yo = C.yo, ve = puedeVerDatos(yo), manda = dirige(yo) && ve;
+  const gente = (await db().leer('personas', {rol: 'admin'}, {orden: 'nombre'})).sort((x, y) => (x.estado === 'activo' ? 0 : 1) - (y.estado === 'activo' ? 0 : 1) || (x.cargo === 'director' ? 0 : 1) - (y.cargo === 'director' ? 0 : 1));
+  const log = ve ? await db().leer('accesos_log', {persona_id: gente.map(p => p.id)}, {orden: 'fecha', desc: true, limite: 25}).catch(() => []) : [];
+  const P = porId(gente);
+  const puedeSw = p => manda && p.id !== yo.id && p.estado === 'activo' && !(p.cargo === 'mantenimiento' && yo.cargo !== 'director');
+  const puedeMan = p => manda && p.id !== yo.id && !(p.cargo === 'mantenimiento' && yo.cargo !== 'director');
+  const sw = p => `<button class="sw ${p.ver_datos ? 'on' : ''}" role="switch" aria-checked="${!!p.ver_datos}" data-sw="${p.id}" ${puedeSw(p) ? '' : 'disabled'} aria-label="Ver datos de ${esc(p.nombre)}"></button>`;
+  main().innerHTML = `
+   ${ve ? '' : `<section class="tarjeta" style="flex-direction:row;gap:12px;align-items:center">${ic('candado', 'style="width:20px;height:20px;flex:none;color:var(--gris)"')}<span><b>Tu cuenta no puede ver datos de alumnos, familias ni profesores.</b> Solo la dirección puede activarlo.</span></section>`}
+   <section class="tarjeta"><div class="fila"><h2>Personal de la escuela</h2>${dirige(yo) && yo.estado === 'activo' ? '<button class="btn sec" id="prn" style="padding:9px 14px;font-size:13px">+ Agregar personal</button>' : ''}</div>
+    <form id="prf" class="oculto" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--linea);padding-top:12px">
+     <div class="form"><label>Nombre completo<input name="nombre" required placeholder="Ej. Lic. Carmen Ruiz Soto"></label><label>Cargo<select name="cargo">${Object.entries(CARGOS).filter(([k]) => k !== 'mantenimiento').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div>
+     <div class="form"><label>Correo<input name="correo" type="email" required></label><label>Teléfono<input name="telefono"></label></div>
+     <button class="btn" type="submit">Guardar y crear acceso</button></form>
+    <div class="lista">${gente.map(p => `<div class="familia personal ${p.estado !== 'activo' ? 'apagado' : ''}">
+      <div class="fila" style="gap:10px;flex-wrap:nowrap"><div class="t" style="min-width:0"><b>${esc(p.nombre)}${p.id === yo.id ? ' <span class="chip">Tú</span>' : ''}${p.estado !== 'activo' ? ' <span class="chip mal">Baja</span>' : ''}</b><span style="display:block">${cargoTxt(p.cargo)}${p.usuario ? ' · matrícula ' + esc(p.usuario) : ''}${p.correo ? ' · ' + esc(p.correo) : ''}</span></div>
+       <label class="sw-et">Ver datos ${sw(p)}</label></div>
+      ${puedeMan(p) ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${p.estado === 'activo' ? (p.auth_id ? `<button class="btn sec mini" data-prest="${p.id}">Restablecer contraseña</button>` : `<button class="btn sec mini" data-pacc="${p.id}">Crear acceso</button>`) + `<button class="btn sec mini" data-pbaja="${p.id}">Dar de baja</button>` : `<button class="btn sec mini" data-palta="${p.id}">Reactivar</button>`}</div>` : ''}
+      ${estPersonal.abierto === p.id ? `<form data-prestf="${p.id}" class="fila" style="gap:8px;margin-top:8px;flex-wrap:wrap"><input name="correo" type="email" required placeholder="Correo registrado de ${esc(p.nombre.split(' ')[0])}" style="flex:1;min-width:200px"><button class="btn" style="padding:9px 14px;font-size:13px">Restablecer</button></form>` : ''}
+     </div>`).join('')}</div></section>
+   ${log.length ? `<section class="tarjeta"><h2>Movimientos del personal</h2><div class="lista">${log.map(l => `<div class="it" style="padding:7px 0"><span class="chip" style="white-space:nowrap">${{creado: 'Acceso creado', restablecido: 'Restablecida', cambiada: 'Cambió su contraseña', llave: 'Entró con QR', permiso: 'Permiso', baja: 'Alta / baja'}[l.accion] || l.accion}</span><div class="t"><b>${esc(P[l.persona_id]?.nombre || 'Persona')}</b><span>${l.detalle ? esc(l.detalle) + ' · ' : ''}${l.hecho_por && l.hecho_por !== l.persona_id ? 'por ' + esc(P[l.hecho_por]?.nombre || 'personal') + ' · ' : ''}${hora(l.fecha)}</span></div></div>`).join('')}</div></section>` : ''}`;
+  const hoja = (p, r, titulo) => hojaAccesos([{nombre: p.nombre, que: cargoTxt(p.cargo), usuario: r.usuario, contrasena: r.contrasena, llave: r.llave}], titulo, p.correo ? [p.correo] : []);
+  main().querySelector('#prn')?.addEventListener('click', () => main().querySelector('#prf').classList.toggle('oculto'));
+  main().querySelector('#prf').onsubmit = async e => { e.preventDefault(); const f = e.target, v = n => f.elements[n].value.trim(), b = f.querySelector('button'); b.disabled = true;
+    try { const r = await db().rpc('alta_personal', {p_nombre: v('nombre'), p_cargo: v('cargo'), p_correo: v('correo').toLowerCase(), p_telefono: v('telefono')});
+      await vAdminPersonal(); hoja({nombre: v('nombre'), cargo: v('cargo'), correo: v('correo').toLowerCase()}, r, 'Acceso de ' + v('nombre')); }
+    catch (x) { alert('No se pudo guardar: ' + x.message); b.disabled = false; } };
+  main().onclick = async e => {
+    const s = e.target.closest('[data-sw]'); if (s) { e.preventDefault(); if (s.disabled) return; const p = P[s.dataset.sw], valor = !p.ver_datos;
+      if (!valor && p.cargo === 'mantenimiento' && !confirm(`${p.nombre} ya no podrá ver datos de alumnos, familias ni profesores. Solo la dirección podrá volver a encenderlo. ¿Continuar?`)) return;
+      s.disabled = true; try { await db().rpc('permiso_datos', {p_persona: p.id, p_valor: valor}); } catch (x) { alert('No se pudo: ' + x.message); } return vAdminPersonal(); }
+    const rs = e.target.closest('[data-prest]'); if (rs) { estPersonal.abierto = estPersonal.abierto === rs.dataset.prest ? null : rs.dataset.prest; await vAdminPersonal(); main().querySelector('[data-prestf] input')?.focus(); return; }
+    const ac = e.target.closest('[data-pacc]'); if (ac) { ac.disabled = true; try { const p = P[ac.dataset.pacc], r = await db().rpc('crear_acceso', {p_persona: p.id}); await vAdminPersonal(); hoja(p, r, 'Acceso de ' + p.nombre); } catch (x) { alert('No se pudo: ' + x.message); ac.disabled = false; } return; }
+    const bj = e.target.closest('[data-pbaja],[data-palta]'); if (bj) { const alta = !!bj.dataset.palta, p = P[bj.dataset.palta || bj.dataset.pbaja];
+      if (!alta && !confirm(`¿Dar de baja a ${p.nombre}? Ya no podrá entrar a la página.`)) return;
+      bj.disabled = true; try { await db().rpc('baja_personal', {p_persona: p.id, p_activo: alta}); } catch (x) { alert('No se pudo: ' + x.message); } return vAdminPersonal(); }
+  };
+  main().onsubmit = async e => { const f = e.target.closest('[data-prestf]'); if (!f) return; e.preventDefault(); const p = P[f.dataset.prestf], b = f.querySelector('button'); b.disabled = true;
+    try { const r = await db().rpc('restablecer_acceso', {p_persona: p.id, p_correo: f.elements.correo.value}); estPersonal.abierto = null; await vAdminPersonal(); hoja(p, r, 'Nueva contraseña de ' + p.nombre); }
+    catch (x) { alert('No se pudo: ' + x.message); b.disabled = false; } };
+}
+
 async function vAdminAccesos() {
   marcoC('c/admin/accesos', 'Accesos', cargando());
   const [personas, tutores, log, grupos, ins] = await Promise.all([db().leer('personas', {rol: ['alumno', 'padre', 'profesor']}, {orden: 'nombre'}), db().leer('tutores'), db().leer('accesos_log', {}, {orden: 'fecha', desc: true, limite: 40}), db().leer('grupos'), db().leer('inscripciones')]);

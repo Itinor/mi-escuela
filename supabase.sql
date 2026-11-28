@@ -29,6 +29,8 @@ create table public.personas (
   correo    text,                       -- correo real de contacto (para confirmar quién pide restablecer su contraseña)
   telefono  text,
   debe_cambiar boolean not null default false,   -- la primera vez (o tras restablecer) debe crear su propia contraseña
+  cargo     text,                       -- solo personal: mantenimiento (la cuenta inicial), director, control escolar, trabajo social…
+  ver_datos boolean not null default false,   -- solo personal: el interruptor que deja ver alumnos, familias y profesores
   creado_en timestamptz not null default now()
 );
 
@@ -214,7 +216,7 @@ create table public.movimientos (
 create table public.accesos_log (
   id         bigint generated always as identity primary key,
   persona_id uuid not null references public.personas(id) on delete cascade,
-  accion     text not null check (accion in ('creado','restablecido','cambiada','llave')),
+  accion     text not null check (accion in ('creado','restablecido','cambiada','llave','permiso','baja')),
   hecho_por  uuid references public.personas(id) on delete set null,
   detalle    text,
   fecha      timestamptz not null default now()
@@ -242,8 +244,14 @@ create or replace function public.mi_persona() returns uuid language sql stable 
   select id from public.personas where auth_id = auth.uid() $$;
 create or replace function public.mi_rol() returns text language sql stable security definer set search_path = public as $$
   select rol from public.personas where auth_id = auth.uid() $$;
+-- es_admin: personal activo CON el interruptor «ver datos» encendido. Todo lo de alumnos, familias y profesores depende de esto.
 create or replace function public.es_admin() returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select rol = 'admin' from public.personas where auth_id = auth.uid()), false) $$;
+  select coalesce((select rol = 'admin' and estado = 'activo' and ver_datos from public.personas where auth_id = auth.uid()), false) $$;
+-- es_personal: cualquier cuenta de personal activa, tenga o no el interruptor encendido.
+create or replace function public.es_personal() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select rol = 'admin' and estado = 'activo' from public.personas where auth_id = auth.uid()), false) $$;
+create or replace function public.mi_cargo() returns text language sql stable security definer set search_path = public as $$
+  select cargo from public.personas where auth_id = auth.uid() and rol = 'admin' $$;
 create or replace function public.da_clase(g text) returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.grupos where id = g and profesor_id = public.mi_persona()) $$;
 create or replace function public.esta_inscrito(g text) returns boolean language sql stable security definer set search_path = public as $$
@@ -308,8 +316,9 @@ create policy "ver personas" on public.personas for select to authenticated usin
   or exists (select 1 from public.grupos g where g.profesor_id = personas.id and public.ve_grupo(g.id))
   or exists (select 1 from public.inscripciones i where i.alumno_id = personas.id and public.esta_inscrito(i.grupo_id))
   or exists (select 1 from public.tutores t where t.padre_id = personas.id and public.es_mi_alumno(t.alumno_id)));
-create policy "admin da de alta personas" on public.personas for insert to authenticated with check (public.es_admin());
-create policy "admin cambia personas" on public.personas for update to authenticated using (public.es_admin()) with check (public.es_admin());
+-- Las cuentas de personal no se crean ni se cambian aquí: solo con las funciones de «Personal» (más abajo), que revisan quién puede.
+create policy "admin da de alta personas" on public.personas for insert to authenticated with check (public.es_admin() and rol <> 'admin');
+create policy "admin cambia personas" on public.personas for update to authenticated using (public.es_admin() and rol <> 'admin') with check (public.es_admin() and rol <> 'admin');
 
 create policy "ver grupos" on public.grupos for select to authenticated using (public.ve_grupo(id));
 create policy "admin maneja grupos" on public.grupos for all to authenticated using (public.es_admin()) with check (public.es_admin());
@@ -410,14 +419,13 @@ begin
   loop u := pre || lpad(n::text, 4, '0'); exit when not exists (select 1 from public.personas where lower(usuario) = lower(u)); n := n + 1; end loop;
   return u;
 end $$;
-create or replace function public.crear_acceso(p_persona uuid) returns json language plpgsql security definer set search_path = public, extensions as $$
+-- dar_acceso (interna): crea la cuenta de entrada con contraseña temporal y su código QR. Las de abajo revisan quién la pide.
+create or replace function public.dar_acceso(p_persona uuid) returns json language plpgsql security definer set search_path = public, extensions as $$
 declare p public.personas; u uuid := gen_random_uuid(); clave text := public.clave_aleatoria(); v_usuario text; v_correo text;
 begin
-  if not public.es_admin() then raise exception 'Solo control escolar puede crear accesos.'; end if;
   select * into p from public.personas where id = p_persona;
   if p.id is null then raise exception 'No existe esa persona.'; end if;
   if p.auth_id is not null then raise exception '% ya tiene acceso. Si olvidó su contraseña, usa «Restablecer».', p.nombre; end if;
-  if p.rol = 'admin' then raise exception 'Las cuentas de control escolar se crean aparte.'; end if;
   v_usuario := coalesce(p.usuario, public.nuevo_usuario(p.rol)); v_correo := lower(v_usuario) || '@escuela.test';
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
     created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
@@ -427,7 +435,16 @@ begin
   values (gen_random_uuid(), u, u::text, jsonb_build_object('sub', u::text, 'email', v_correo, 'email_verified', true), 'email', now(), now(), now());
   update public.personas set auth_id = u, usuario = v_usuario, debe_cambiar = true where id = p_persona;
   insert into public.accesos_log (persona_id, accion, hecho_por) values (p_persona, 'creado', public.mi_persona());
-  return json_build_object('usuario', v_usuario, 'contrasena', clave, 'llave', public.nueva_llave(p_persona));
+  return json_build_object('usuario', v_usuario, 'contrasena', clave, 'llave', public.nueva_llave(p_persona), 'persona', p_persona);
+end $$;
+create or replace function public.crear_acceso(p_persona uuid) returns json language plpgsql security definer set search_path = public, extensions as $$
+declare p public.personas;
+begin
+  select * into p from public.personas where id = p_persona;
+  if p.rol = 'admin' then
+    if not public.es_personal() or coalesce(public.mi_cargo(), '') not in ('director', 'mantenimiento') then raise exception 'Solo la dirección puede crear cuentas de personal.'; end if;
+  elsif not public.es_admin() then raise exception 'Solo control escolar puede crear accesos.'; end if;
+  return public.dar_acceso(p_persona);
 end $$;
 create or replace function public.nueva_llave(p_persona uuid) returns text language plpgsql security definer set search_path = public, extensions as $$
 declare llave text;
@@ -459,12 +476,16 @@ begin
   if not public.es_admin() then raise exception 'Solo control escolar puede restablecer contraseñas.'; end if;
   select * into p from public.personas where id = p_persona;
   if p.auth_id is null then raise exception 'Esta persona todavía no tiene acceso; usa «Crear acceso».'; end if;
-  if p.rol = 'admin' then raise exception 'Las cuentas de control escolar se restablecen aparte.'; end if;
+  if p.rol = 'admin' then   -- personal: solo dirección o mantenimiento (con el interruptor encendido), nunca la propia; la de mantenimiento, solo la dirección
+    if coalesce(public.mi_cargo(), '') not in ('director', 'mantenimiento') or p.id = public.mi_persona() then raise exception 'Solo la dirección puede restablecer cuentas de personal (y nunca la propia).'; end if;
+    if p.cargo = 'mantenimiento' and public.mi_cargo() <> 'director' then raise exception 'La cuenta de mantenimiento solo la restablece la dirección.'; end if;
+  end if;
   ok := lower(trim(coalesce(p_correo, ''))) <> '' and (lower(trim(p.correo)) = lower(trim(p_correo))
         or exists (select 1 from public.tutores t join public.personas x on x.id = t.padre_id where t.alumno_id = p.id and lower(trim(x.correo)) = lower(trim(p_correo))));
   if not coalesce(ok, false) then raise exception 'Ese correo no está registrado para esta cuenta. No se puede restablecer.'; end if;
   update auth.users set encrypted_password = crypt(clave, gen_salt('bf')), updated_at = now() where id = p.auth_id;
-  update public.personas set debe_cambiar = true where id = p_persona;
+  -- Si no fue la dirección quien restableció a alguien del personal, su interruptor se apaga: así nadie se queda con una cuenta con permisos.
+  update public.personas set debe_cambiar = true, ver_datos = case when rol = 'admin' and public.mi_cargo() <> 'director' then false else ver_datos end where id = p_persona;
   insert into public.accesos_log (persona_id, accion, hecho_por, detalle) values (p_persona, 'restablecido', public.mi_persona(),
     'Confirmado con el correo ' || regexp_replace(lower(trim(p_correo)), '^(.).*(@.*)$', '\1•••\2'));
   insert into public.mensajes (de, para, texto) values (public.mi_persona(), p_persona,
@@ -476,7 +497,48 @@ create or replace function public.contrasena_cambiada() returns void language sq
   update public.personas set debe_cambiar = false where auth_id = auth.uid();
   update public.llaves set usada_en = now() where usada_en is null and persona_id = (select id from public.personas where auth_id = auth.uid());   -- su código QR deja de servir
   insert into public.accesos_log (persona_id, accion, hecho_por) select id, 'cambiada', id from public.personas where auth_id = auth.uid(); $$;
-revoke execute on function public.clave_aleatoria(), public.nuevo_usuario(text), public.nueva_llave(uuid) from authenticated, anon, public;
+
+-- ---------- Personal de la escuela ----------
+-- La cuenta inicial es de mantenimiento. Desde ella se crea la dirección; la dirección crea al resto del personal.
+-- Interruptor «ver datos»: nadie lo cambia para sí mismo. Lo cambian dirección o mantenimiento si lo tienen encendido;
+-- el de mantenimiento solo lo enciende la dirección. Así la dirección puede apagar el de mantenimiento y nadie más lo vuelve a encender.
+create or replace function public.alta_personal(p_nombre text, p_cargo text, p_correo text, p_telefono text) returns json language plpgsql security definer set search_path = public, extensions as $$
+declare v uuid;
+begin
+  if not public.es_personal() or coalesce(public.mi_cargo(), '') not in ('director', 'mantenimiento') then raise exception 'Solo la dirección puede dar de alta al personal.'; end if;
+  if coalesce(trim(p_nombre), '') = '' then raise exception 'Falta el nombre.'; end if;
+  if coalesce(trim(p_correo), '') = '' then raise exception 'Falta el correo: se usa para confirmar quién pide restablecer su contraseña.'; end if;
+  if lower(trim(coalesce(p_cargo, ''))) in ('', 'mantenimiento') then raise exception 'Elige un cargo válido.'; end if;
+  insert into public.personas (rol, nombre, cargo, correo, telefono, ver_datos)
+  values ('admin', trim(p_nombre), lower(trim(p_cargo)), lower(trim(p_correo)), nullif(trim(coalesce(p_telefono, '')), ''), false) returning id into v;
+  return public.dar_acceso(v);
+end $$;
+create or replace function public.permiso_datos(p_persona uuid, p_valor boolean) returns void language plpgsql security definer set search_path = public as $$
+declare p public.personas;
+begin
+  select * into p from public.personas where id = p_persona and rol = 'admin';
+  if p.id is null then raise exception 'Esa cuenta no es de personal.'; end if;
+  if p.id = public.mi_persona() then raise exception 'Nadie puede cambiar su propio permiso.'; end if;
+  if not public.es_admin() or coalesce(public.mi_cargo(), '') not in ('director', 'mantenimiento') then raise exception 'Solo la dirección puede cambiar este permiso.'; end if;
+  if p.cargo = 'mantenimiento' and p_valor and public.mi_cargo() <> 'director' then raise exception 'El permiso de mantenimiento solo lo enciende la dirección.'; end if;
+  if p_valor and p.estado <> 'activo' then raise exception 'Esta cuenta está dada de baja.'; end if;
+  if p.ver_datos = p_valor then return; end if;
+  update public.personas set ver_datos = p_valor where id = p.id;
+  insert into public.accesos_log (persona_id, accion, hecho_por, detalle) values (p.id, 'permiso', public.mi_persona(), case when p_valor then 'Puede ver datos de alumnos, familias y profesores' else 'Ya no puede ver datos de alumnos, familias y profesores' end);
+end $$;
+create or replace function public.baja_personal(p_persona uuid, p_activo boolean) returns void language plpgsql security definer set search_path = public as $$
+declare p public.personas;
+begin
+  select * into p from public.personas where id = p_persona and rol = 'admin';
+  if p.id is null then raise exception 'Esa cuenta no es de personal.'; end if;
+  if p.id = public.mi_persona() then raise exception 'No puedes darte de baja a ti mismo.'; end if;
+  if not public.es_admin() or coalesce(public.mi_cargo(), '') not in ('director', 'mantenimiento') then raise exception 'Solo la dirección puede dar de baja al personal.'; end if;
+  if p.cargo = 'mantenimiento' and public.mi_cargo() <> 'director' then raise exception 'La cuenta de mantenimiento solo la maneja la dirección.'; end if;
+  update public.personas set estado = case when p_activo then 'activo' else 'baja' end, ver_datos = false where id = p.id;
+  if p.auth_id is not null then update auth.users set banned_until = case when p_activo then null else 'infinity'::timestamptz end where id = p.auth_id; end if;
+  insert into public.accesos_log (persona_id, accion, hecho_por, detalle) values (p.id, 'baja', public.mi_persona(), case when p_activo then 'Cuenta reactivada (sin permiso de ver datos)' else 'Cuenta dada de baja: ya no puede entrar' end);
+end $$;
+revoke execute on function public.clave_aleatoria(), public.nuevo_usuario(text), public.nueva_llave(uuid), public.dar_acceso(uuid) from authenticated, anon, public;
 grant execute on function public.canjear_llave(text) to anon, authenticated;
 
 -- ---------- Archivos: entregas de tareas y adjuntos de mensajes (privados) ----------
@@ -546,6 +608,10 @@ declare
   principal text; tutor uuid; dur int; fecha_t date; titulos text[]; mensual numeric;
 begin
   adm := pg_temp.cuenta('admin', 'Lic. Martha Chávez Ortega', 'admin', null, 'Control escolar');
+  update public.personas set cargo = 'director', ver_datos = true where id = adm;
+  -- Cuenta de mantenimiento (la inicial): la dirección ya le apagó el permiso de ver datos.
+  perform pg_temp.cuenta('soporte', 'Soporte técnico', 'admin', null, null);
+  update public.personas set cargo = 'mantenimiento', ver_datos = false where usuario = 'soporte';
 
   pk := pg_temp.alumno_sin_cuenta('Pedro Páramo García', 'kinder', '3.º de kinder', 'K-PEDRO');
   pp := pg_temp.cuenta('pedro.primaria', 'Pedro Páramo García', 'alumno', 'primaria', '4.º de primaria');

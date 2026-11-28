@@ -52,9 +52,16 @@ function crearDBReal() {
     // Supabase entrega máximo 1000 filas por consulta: se piden por partes hasta tenerlas todas.
     async leer(t, f = {}, o = {}) { if (Object.values(f).some(v => Array.isArray(v) && !v.length)) return []; const c = await SB.iniciar();
       const llave = LLAVES[t] || ['id'];   // orden fijo para que las partes no se repitan ni se salten filas
-      const consulta = () => { let q = filtrar(c.from(t).select('*'), f); if (o.orden) q = q.order(o.orden, {ascending: !o.desc}); for (const k of llave) if (k !== o.orden) q = q.order(k); return q; };
+      const consulta = (contar) => { let q = filtrar(c.from(t).select('*', contar ? {count: 'exact'} : undefined), f); if (o.orden) q = q.order(o.orden, {ascending: !o.desc}); for (const k of llave) if (k !== o.orden) q = q.order(k); return q; };
       if (o.limite) return ok(await consulta().limit(o.limite));
-      const todo = []; for (let i = 0; ; i += 1000) { const parte = ok(await consulta().range(i, i + 999)); todo.push(...parte); if (parte.length < 1000) return todo; } },
+      // La primera parte dice cuántas filas hay; las demás se piden al mismo tiempo (6 a la vez) en lugar de una tras otra.
+      const r0 = await consulta(true).range(0, 999), todo = ok(r0);
+      if (todo.length < 1000 || !(r0.count > 1000)) return todo;
+      const desde = []; for (let i = 1000; i < r0.count; i += 1000) desde.push(i);
+      const partes = new Array(desde.length); let sig = 0;
+      await Promise.all(Array.from({length: Math.min(6, desde.length)}, async () => { while (sig < desde.length) { const k = sig++; partes[k] = ok(await consulta().range(desde[k], desde[k] + 999)); } }));
+      for (const p of partes) todo.push(...p);
+      return todo; },
     async insertar(t, filas) { const c = await SB.iniciar(); return ok(await c.from(t).insert(filas).select()); },
     async upsert(t, filas, conflicto) { const c = await SB.iniciar(); return ok(await c.from(t).upsert(filas, {onConflict: conflicto}).select()); },
     async actualizar(t, cambios, f) { const c = await SB.iniciar(); return ok(await filtrar(c.from(t).update(cambios), f).select()); },
@@ -72,7 +79,23 @@ function crearDBReal() {
 }
 const conCuentas = () => !!(window.__DB_PRUEBA__ || (window.CONFIG?.supabase?.url && CONFIG.supabase.clave));
 let DB = null;
-const db = () => DB || (DB = window.__DB_PRUEBA__ || crearDBReal());
+// Control escolar abre muchas pantallas que leen las mismas tablas: lo leído se reusa 60 s y se olvida en cuanto alguien guarda algo.
+function conMemoria(base) {
+  const memo = new Map(), olvida = () => memo.clear();
+  const escribe = k => async (...a) => { try { return await base[k](...a); } finally { olvida(); } };
+  const o = Object.create(base);
+  o.leer = async (t, f = {}, op = {}) => {
+    if (C.yo?.rol !== 'admin') return base.leer(t, f, op);
+    const k = JSON.stringify([t, f, op]), x = memo.get(k);
+    if (x && Date.now() - x.t < 60000) return structuredClone(await x.p);
+    const p = base.leer(t, f, op); memo.set(k, {t: Date.now(), p}); p.catch(() => memo.delete(k));
+    return structuredClone(await p);
+  };
+  for (const k of ['insertar', 'upsert', 'actualizar', 'borrar', 'subir', 'rpc', 'entrar', 'salir', 'cambiarContrasena']) if (base[k]) o[k] = escribe(k);
+  o.olvidar = olvida;
+  return o;
+}
+const db = () => DB || (DB = conMemoria(window.__DB_PRUEBA__ || crearDBReal()));
 
 // ---------- Estado y utilidades ----------
 const C = {yo: null, cache: {}};
@@ -479,7 +502,7 @@ async function vAdminAlumnos() {
        <div class="form"><label>Correo<input id="atc" type="email" placeholder="Para restablecer su contraseña si la olvida"></label><label>Teléfono<input id="att" placeholder="Opcional"></label></div>
               <button class="btn" type="submit">Guardar alumno</button>
 </form>
-      <div style="overflow-x:auto"><table><thead><tr><th>Alumno</th><th>Nivel</th><th class="ocultar-movil">Grupo</th><th class="num">Asistencia</th><th class="num ocultar-movil">Cuenta</th></tr></thead><tbody>${ver.map(a => `<tr><td><a href="#" data-ficha="${a.id}" style="color:inherit;font-weight:600">${esc(a.nombre)}</a>${a.estado && a.estado !== 'activo' ? ` <span class="chip ${a.estado === 'baja' ? 'mal' : 'aviso'}">${a.estado === 'baja' ? 'Baja' : 'Transferido'}</span>` : ''}<br><span style="font-size:12px;color:var(--gris)">${esc(a.usuario || '')} · ${esc(a.grado || '')}</span></td><td>${NIVELES[a.nivel] || ''}</td><td class="ocultar-movil">${d.ins.filter(i => i.alumno_id === a.id).map(i => esc(d.grupos.find(g => g.id === i.grupo_id)?.nombre || i.grupo_id)).join(', ')}</td><td class="num">${asis(a.id) ?? '—'}${asis(a.id) != null ? ' %' : ''}</td><td class="num ocultar-movil">${a.auth_id ? '<span class="chip ok">Sí</span>' : '<span class="chip">No</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Nadie coincide.</td></tr>'}</tbody></table></div></section>`;
+      <div style="overflow-x:auto"><table><thead><tr><th>Alumno</th><th>Nivel</th><th class="ocultar-movil">Grupo</th><th class="num">Asistencia</th><th class="num ocultar-movil">Cuenta</th></tr></thead><tbody>${ver.map(a => `<tr><td><a href="#" data-ficha="${a.id}" style="color:inherit;font-weight:600">${esc(a.nombre)}</a>${a.estado && a.estado !== 'activo' ? ` <span class="chip ${a.estado === 'baja' ? 'mal' : 'aviso'}">${a.estado === 'baja' ? 'Baja temporal' : 'Transferido'}</span>` : ''}<br><span style="font-size:12px;color:var(--gris)">${esc(a.usuario || '')} · ${esc(a.grado || '')}</span></td><td>${NIVELES[a.nivel] || ''}</td><td class="ocultar-movil">${d.ins.filter(i => i.alumno_id === a.id).map(i => esc(d.grupos.find(g => g.id === i.grupo_id)?.nombre || i.grupo_id)).join(', ')}</td><td class="num">${asis(a.id) ?? '—'}${asis(a.id) != null ? ' %' : ''}</td><td class="num ocultar-movil">${a.auth_id ? '<span class="chip ok">Sí</span>' : '<span class="chip">No</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Nadie coincide.</td></tr>'}</tbody></table></div></section>`;
     const sel = () => { const n = main().querySelector('#anl').value; main().querySelector('#agr').innerHTML = '<option value="">Sin grupo</option>' + [...new Map(d.grupos.filter(g => g.nivel === n).map(g => [g.nombre, g])).values()].sort((x, y) => x.nombre.localeCompare(y.nombre)).map(g => `<option value="${g.id}">${esc(g.nombre)}</option>`).join(''); };
     sel(); main().querySelector('#anl').onchange = sel;
     const q2 = main().querySelector('#aq'); q2.oninput = () => { filtroAdmin.q = q2.value; const p = q2.selectionStart; pinta(); const q3 = main().querySelector('#aq'); q3.focus(); q3.setSelectionRange(p, p); };
@@ -706,7 +729,7 @@ async function vAdminGrupos() {
   const salones = Object.values(d.salones).filter(s => s.nivel === st.nivel).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const S = st.salon && d.salones[st.salon];
   const optProf = (nivel, sel) => `<option value="">Sin asignar</option>${[...profes].sort((a, b) => (b.nivel === nivel) - (a.nivel === nivel)).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.nombre)}${p.auth_id ? '' : ' (sin cuenta)'}</option>`).join('')}`;
-  const movHTML = m => { const a = d.P[m.alumno_id]; return `<div class="it" style="align-items:flex-start"><span class="chip ${m.tipo === 'baja' ? 'mal' : m.tipo === 'transferencia' || m.tipo === 'cambio_grupo' ? 'aviso' : 'ok'}" style="white-space:nowrap">${{alta: 'Alta', cambio_grupo: 'Cambio de grupo', baja: 'Baja', transferencia: 'Transferencia'}[m.tipo]}</span><div class="t"><b>${esc(a?.nombre || 'Alumno')}</b><span>${m.de_grupo ? esc(m.de_grupo) : ''}${m.de_grupo && (m.a_grupo || m.escuela_destino) ? ' → ' : ''}${esc(m.a_grupo || m.escuela_destino || '')}${m.motivo ? ' · ' + esc(m.motivo) : ''}${m.detalle ? ' · ' + esc(m.detalle) : ''} · ${hora(m.fecha)}</span></div></div>`; };
+  const movHTML = m => { const a = d.P[m.alumno_id]; return `<div class="it" style="align-items:flex-start"><span class="chip ${m.tipo === 'baja' ? 'mal' : m.tipo === 'transferencia' || m.tipo === 'cambio_grupo' ? 'aviso' : 'ok'}" style="white-space:nowrap">${{alta: m.motivo?.startsWith('Reingreso') ? 'Reingreso' : 'Alta', cambio_grupo: 'Cambio de grupo', baja: 'Baja temporal', transferencia: 'Transferencia'}[m.tipo]}</span><div class="t"><b>${esc(a?.nombre || 'Alumno')}</b><span>${m.de_grupo ? esc(m.de_grupo) : ''}${m.de_grupo && (m.a_grupo || m.escuela_destino) ? ' → ' : ''}${esc(m.a_grupo || m.escuela_destino || '')}${m.motivo ? ' · ' + esc(m.motivo) : ''}${m.detalle ? ' · ' + esc(m.detalle) : ''} · ${hora(m.fecha)}</span></div></div>`; };
 
   let cuerpo;
   if (S) {
@@ -720,7 +743,7 @@ async function vAdminGrupos() {
         <label style="flex-direction:row;align-items:center;gap:8px;color:var(--tinta)"><input type="checkbox" name="avisar" checked style="width:auto"> Avisar a sus papás por mensaje${edadDe(a.fecha_nacimiento) >= 18 ? ' (es mayor de edad: se le avisa a él)' : ''}</label>
         <div style="display:flex;gap:8px"><button class="btn" type="submit" ${otros.length ? '' : 'disabled'}>Cambiar de grupo</button><button class="btn sec" type="button" data-cancelar>Cancelar</button></div></form>`;
       return `<form class="panel-acc" data-baja="${a.id}" style="display:flex;flex-direction:column;gap:10px;width:100%;background:var(--malf);border-radius:14px;padding:12px">
-        <div class="form"><label>Tipo<select name="tipo"><option value="transferencia">Transferencia a otra escuela</option><option value="baja">Baja</option></select></label><label>Escuela a la que se va (si se sabe)<input name="escuela" placeholder="Ej. Secundaria Técnica 12"></label></div>
+        <div class="form"><label>Tipo<select name="tipo"><option value="baja" ${ac.sub !== 'transferencia' ? 'selected' : ''}>Baja temporal (puede regresar)</option><option value="transferencia" ${ac.sub === 'transferencia' ? 'selected' : ''}>Transferencia a otra escuela (baja definitiva)</option></select></label><label>Escuela a la que se va (si se sabe)<input name="escuela" placeholder="Ej. Secundaria Técnica 12"></label></div>
         <div class="form"><label>Motivo<select name="motivo">${['Conducta', 'Cambio de domicilio', 'A petición de la familia', 'Situación económica', 'Otro'].map(m => `<option>${m}</option>`).join('')}</select></label><label>Detalle<input name="detalle" required placeholder="Ej. Se acordó con la familia la transferencia"></label></div>
         
         <label style="flex-direction:row;align-items:center;gap:8px;color:var(--tinta)"><input type="checkbox" name="avisar" checked style="width:auto"> Avisar a sus papás por mensaje</label>
@@ -730,7 +753,7 @@ async function vAdminGrupos() {
       </section>
      <section class="tarjeta"><div class="fila" style="flex-wrap:wrap"><h2>Alumnos</h2>${sinSalon.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><select id="gagr" style="padding:8px 10px;min-width:200px">${sinSalon.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><button class="btn" id="gagrb" style="padding:8px 12px;font-size:13px">Agregar al grupo</button></div>` : ''}</div>
       <div class="lista">${alumnos.map(a => { const e = edadDe(a.fecha_nacimiento); return `<div class="it" style="flex-wrap:wrap"><span class="avatar" style="width:36px;height:36px;font-size:12px;color:#fff;background:#8C7FA0">${iniciales(a.nombre)}</span><div class="t" style="min-width:180px"><b>${esc(a.nombre)}</b><span>${esc(a.usuario || '')}${e != null ? ' · ' + e + ' años' : ''}${d.movs.some(m => m.alumno_id === a.id) ? ' · ya tuvo cambios (ver historial)' : ''}</span></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec" data-acc="mover" data-al="${a.id}" style="padding:8px 12px;font-size:13px">Cambiar de grupo</button><button class="btn sec" data-acc="baja" data-al="${a.id}" style="padding:8px 12px;font-size:13px;color:var(--mal)">Baja o transferencia</button></div>${panel(a)}</div>`; }).join('') || '<div class="vacio">Este grupo no tiene alumnos.</div>'}</div></section>`;
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec" data-acc="mover" data-al="${a.id}" style="padding:8px 12px;font-size:13px">Cambiar de grupo</button><button class="btn sec" data-acc="baja" data-al="${a.id}" style="padding:8px 12px;font-size:13px;color:var(--mal)">Baja temporal o transferencia</button></div>${panel(a)}</div>`; }).join('') || '<div class="vacio">Este grupo no tiene alumnos.</div>'}</div></section>`;
   } else {
     cuerpo = `<div class="rejilla">${salones.map(x => `<a class="tarjeta" href="#" data-salon="${esc(x.k)}" style="color:inherit"><div class="fila"><h2>${esc(x.nombre)}</h2><span class="chip">${x.alumnos.size} alumnos</span></div>
       <div class="lista">${x.grupos.map(g => `<div class="it" style="padding:6px 0"><div class="t"><b style="font-size:14px">${esc(nomMateria(g))}</b><span>${esc(d.P[g.profesor_id]?.nombre || 'Sin profesor')} · ${horarioCortoC(g.horario)}</span></div></div>`).join('')}</div></a>`).join('') || `<div class="vacio">${ic('perfil')}No hay grupos de ${NIVELES[st.nivel].toLowerCase()}. Créalos aquí o impórtalos desde Excel.</div>`}</div>`;
@@ -788,10 +811,10 @@ async function vAdminGrupos() {
         st.accion = null; alert(`${a.nombre} ahora está en ${dest.nombre}. Sus nuevos profesores ya lo ven en su lista.`); return recargar();
       }
       if (f.dataset.baja) {
-        const tipo = v('tipo'); if (!confirm(`¿Registrar la ${tipo === 'baja' ? 'baja' : 'transferencia'} de ${a.nombre}? Se le quita de todos sus grupos.`)) { btn.disabled = false; return; }
+        const tipo = v('tipo'); if (!confirm(tipo === 'baja' ? `¿Registrar la baja temporal de ${a.nombre}? Sale de sus grupos; puede reingresar después desde su ficha.` : `¿Registrar la transferencia de ${a.nombre} a otra escuela? Es una baja definitiva: sale de todos sus grupos.`)) { btn.disabled = false; return; }
         await db().borrar('inscripciones', {alumno_id: a.id}); await db().actualizar('personas', {estado: tipo === 'baja' ? 'baja' : 'transferido'}, {id: a.id});
         await db().insertar('movimientos', [{alumno_id: a.id, tipo, de_grupo: S.nombre, escuela_destino: v('escuela') || null, motivo: v('motivo'), detalle: v('detalle'), hecho_por: C.yo.id}]);
-        if (f.elements.avisar.checked) await avisarFamilia(d, a, tipo === 'baja' ? `Le confirmamos que quedó registrada la baja de ${a.nombre.split(' ')[0]}. Su expediente y documentos están disponibles en control escolar.` : `Le confirmamos el trámite de transferencia de ${a.nombre.split(' ')[0]}${v('escuela') ? ' a ' + v('escuela') : ''}. Su expediente, boletas y documentos están listos en control escolar para entregarse a la nueva escuela.`);
+        if (f.elements.avisar.checked) await avisarFamilia(d, a, tipo === 'baja' ? `Le confirmamos que quedó registrada la baja temporal de ${a.nombre.split(' ')[0]}. Cuando decidan regresar, el reingreso se hace en control escolar. Su expediente y documentos están disponibles en control escolar.` : `Le confirmamos el trámite de transferencia de ${a.nombre.split(' ')[0]}${v('escuela') ? ' a ' + v('escuela') : ''}. Su expediente, boletas y documentos están listos en control escolar para entregarse a la nueva escuela.`);
         st.accion = null; return recargar();
       }
     } catch (x) { alert('No se pudo guardar: ' + x.message); btn.disabled = false; }
@@ -976,11 +999,27 @@ async function fichaAlumno(d, id) {
   const dato = (t, v) => v ? `<div class="cv"><small>${t}</small><b style="font-size:15px">${v}</b></div>` : '';
   fondo.querySelector('.hoja-papel').innerHTML = `
     <div class="fila" style="align-items:flex-start"><div><h2 style="margin:0">${esc(a.nombre)}</h2><span style="color:var(--gris);font-size:14px">${NIVELES[a.nivel] || ''}${a.grado ? ' · ' + esc(a.grado) : ''}${salon ? ' · ' + esc(salon) : ''}</span></div><button class="btn sec" id="fcerrar" style="padding:8px 12px;font-size:13px">Cerrar</button></div>
-    <div class="ficha-datos">${dato('Matrícula', esc(a.usuario || '—'))}${dato('CURP', esc(a.curp || ''))}${dato('Estado', a.estado === 'baja' ? 'Baja' : a.estado === 'transferido' ? 'Transferido' : 'Activo')}${dato('Edad', edad != null ? edad + ' años' : '')}${dato('Asistencia (4 semanas)', asis != null ? asis + ' %' : '')}${dato('Cuenta', a.auth_id ? 'Sí entra' : 'Sin acceso')}</div>
+    <div class="ficha-datos">${dato('Matrícula', esc(a.usuario || '—'))}${dato('CURP', esc(a.curp || ''))}${dato('Estado', a.estado === 'baja' ? 'Baja temporal' : a.estado === 'transferido' ? 'Transferido (baja definitiva)' : 'Activo')}${dato('Edad', edad != null ? edad + ' años' : '')}${dato('Asistencia (4 semanas)', asis != null ? asis + ' %' : '')}${dato('Cuenta', a.auth_id ? 'Sí entra' : 'Sin acceso')}</div>
     <h3 style="margin:18px 0 8px">Horario</h3>
     ${clases.length ? `<div style="overflow-x:auto"><table class="horario-f"><thead><tr><th>Hora</th>${dias.map(x => `<th>${DIAS[x]}</th>`).join('')}</tr></thead><tbody>${horas.map(hh => `<tr><td style="white-space:nowrap;color:var(--gris)">${hh}</td>${dias.map(x => { const c = clases.filter(c => c.dia === x && c.ini + '–' + c.fin === hh); return `<td>${c.map(c => `<b>${esc(c.materia)}</b><span>${esc(c.prof)}${c.aula ? ' · ' + esc(c.aula) : ''}</span>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vacio" style="margin:0">Todavía no está en ningún grupo con horario.</p>'}
     <h3 style="margin:18px 0 8px">Mamá, papá o tutor</h3>
-    <div class="lista">${tut.map(t => { const p = papas[t.padre_id] || {}; return `<div class="it"><div class="t"><b>${esc(p.nombre || 'Tutor')}</b><span>${esc(t.parentesco || 'Tutor')}${p.telefono ? ' · ' + esc(p.telefono) : ''}${p.correo ? ' · ' + esc(p.correo) : ''}</span></div></div>`; }).join('') || '<p class="vacio" style="margin:0">Sin tutor registrado.</p>'}</div>`;
+    <div class="lista">${tut.map(t => { const p = papas[t.padre_id] || {}; return `<div class="it"><div class="t"><b>${esc(p.nombre || 'Tutor')}</b><span>${esc(t.parentesco || 'Tutor')}${p.telefono ? ' · ' + esc(p.telefono) : ''}${p.correo ? ' · ' + esc(p.correo) : ''}</span></div></div>`; }).join('') || '<p class="vacio" style="margin:0">Sin tutor registrado.</p>'}</div>
+    <div class="ficha-acc">${(a.estado || 'activo') === 'activo'
+      ? (gs.length ? `<button class="btn sec mini" data-fa="mover">Cambiar de grupo</button><button class="btn sec mini" data-fa="baja" style="color:var(--mal)">Baja temporal</button><button class="btn sec mini" data-fa="transferencia" style="color:var(--mal)">Transferencia (baja definitiva)</button>` : `<button class="btn sec mini" data-fa="asignar">Asignar a un grupo</button>`)
+      : `<form id="freing" class="fila" style="gap:8px;flex-wrap:wrap;width:100%"><select name="salon" required style="flex:1;min-width:180px"><option value="">Grupo al que regresa…</option></select><button class="btn mini" type="submit">${a.estado === 'baja' ? 'Reingreso' : 'Volver a inscribir'}</button></form>`}</div>`;
+  // Las acciones abren el panel de Grupos (con el motivo, el aviso a la familia y el historial) o reinscriben aquí mismo.
+  const salonK = gs[0] ? `${gs[0].nivel}|${gs[0].nombre}` : null;
+  fondo.querySelectorAll('[data-fa]').forEach(b => b.onclick = () => { const t = b.dataset.fa; fondo.remove();
+    Object.assign(estGrupos, {nivel: a.nivel, salon: t === 'asignar' ? null : salonK, accion: t === 'asignar' ? null : {id: a.id, tipo: t === 'mover' ? 'mover' : 'baja', sub: t}});
+    if (location.hash === '#c/admin/grupos') vAdminGrupos(); else location.hash = '#c/admin/grupos'; });
+  const fr = fondo.querySelector('#freing');
+  if (fr) { const dg = await datosGrupos(), sals = Object.values(dg.salones).filter(x => x.nivel === a.nivel).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es', {numeric: true}));
+    fr.elements.salon.innerHTML += sals.map(x => `<option value="${esc(x.k)}">${esc(x.nombre)} (${x.alumnos.size})</option>`).join('');
+    fr.onsubmit = async e => { e.preventDefault(); const dest = dg.salones[fr.elements.salon.value], b = fr.querySelector('button'); if (!dest) return; b.disabled = true;
+      try { await db().actualizar('personas', {estado: 'activo'}, {id: a.id}); await inscribir(a.id, dest, dg.ins);
+        await db().insertar('movimientos', [{alumno_id: a.id, tipo: 'alta', a_grupo: dest.nombre, motivo: a.estado === 'baja' ? 'Reingreso después de baja temporal' : 'Reingreso después de transferencia', hecho_por: C.yo.id}]);
+        fondo.remove(); alert(`${a.nombre} regresó a ${dest.nombre}.`); vAdminAlumnos(); }
+      catch (x) { alert('No se pudo: ' + x.message); b.disabled = false; } }; }
 }
 
 // ---------- Personal de la escuela ----------

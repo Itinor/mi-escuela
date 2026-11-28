@@ -1,7 +1,7 @@
 -- =====================================================================
 -- miescuela.com · ACTUALIZAR una base que YA tiene datos (no borra nada)
--- Agrega: código QR de acceso y cuentas de personal con el interruptor
--- «ver datos». Pégalo completo en Supabase → SQL Editor → Run.
+-- Agrega: código QR de acceso, cuentas de personal con el interruptor
+-- «ver datos», CURP y plantillas de boleta. Pégalo completo en Supabase → SQL Editor → Run.
 -- Se puede correr más de una vez.
 -- =====================================================================
 create extension if not exists pgcrypto with schema extensions;
@@ -9,6 +9,7 @@ create extension if not exists pgcrypto with schema extensions;
 -- Columnas nuevas
 alter table public.personas add column if not exists cargo text;
 alter table public.personas add column if not exists ver_datos boolean not null default false;
+alter table public.personas add column if not exists curp text;
 alter table public.accesos_log drop constraint if exists accesos_log_accion_check;
 alter table public.accesos_log add constraint accesos_log_accion_check check (accion in ('creado','restablecido','cambiada','llave','permiso','baja'));
 
@@ -21,6 +22,23 @@ create table if not exists public.llaves (
   creada_en  timestamptz not null default now()
 );
 alter table public.llaves enable row level security;   -- sin políticas: solo las funciones la usan
+
+-- Plantillas de boleta
+create table if not exists public.plantillas_boleta (
+  id          bigint generated always as identity primary key,
+  nombre      text not null,
+  nivel       text check (nivel in ('kinder','primaria','secundaria','bachillerato','universidad')),
+  fondo       text,                    -- imagen como data URL. Vacía = boleta sencilla de miescuela
+  ancho       int,
+  alto        int,
+  campos      jsonb not null default '[]',
+  opciones    jsonb not null default '{}',
+  creada_por  uuid references public.personas(id) on delete set null,
+  actualizada_en timestamptz not null default now()
+);
+alter table public.plantillas_boleta enable row level security;
+drop policy if exists "personal maneja plantillas de boleta" on public.plantillas_boleta;
+create policy "personal maneja plantillas de boleta" on public.plantillas_boleta for all to authenticated using (public.es_admin()) with check (public.es_admin());
 
 -- El personal que ya existe conserva lo que podía hacer: la cuenta inicial («admin») queda como mantenimiento
 -- y las demás como control escolar, todas con el interruptor encendido. Después la dirección lo ajusta.
@@ -156,5 +174,9 @@ create policy "admin cambia personas" on public.personas for update to authentic
 
 revoke execute on function public.clave_aleatoria(), public.nuevo_usuario(text), public.nueva_llave(uuid), public.dar_acceso(uuid) from authenticated, anon, public;
 grant execute on function public.canjear_llave(text) to anon, authenticated;
+
+-- CURP: control escolar puede capturarla
+grant insert (rol, nivel, nombre, grado, usuario, fecha_nacimiento, curp, estado, correo, telefono) on public.personas to authenticated;
+grant update (nivel, nombre, grado, fecha_nacimiento, curp, estado, correo, telefono) on public.personas to authenticated;
 
 notify pgrst, 'reload schema';

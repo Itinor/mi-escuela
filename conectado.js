@@ -140,7 +140,7 @@ function navDe(yo) {
   if (yo.rol === 'padre') return [['c/hijo', 'Resumen', 'inicio'], ['c/hijo/mensajes', 'Mensajes', 'msg']];
   if (yo.rol === 'profesor') return [['c/grupos', 'Mis grupos', 'perfil'], ...(C.cache.misGrupos || []).map(g => [`c/g/${g.id}/lista`, g.nombre + (g.materia.startsWith('Grupo') ? '' : ' · ' + g.materia), 'lista'])];
   if (!puedeVerDatos(yo)) return [['c/admin/personal', 'Personal', 'perfil']];
-  return [['c/admin', 'Resumen', 'tray'], ['c/admin/alumnos', 'Alumnos', 'perfil'], ['c/admin/grupos', 'Grupos', 'lista'], ['c/admin/accesos', 'Accesos', 'candado'], ['c/admin/calendario', 'Calendario escolar', 'cal'], ['c/admin/pagos', 'Pagos', 'pagos'], ['c/admin/avisos', 'Avisos', 'msg'], ['c/admin/profesores', 'Profesores', 'lista'], ['c/admin/personal', 'Personal', 'perfil']];
+  return [['c/admin', 'Resumen', 'tray'], ['c/admin/alumnos', 'Alumnos', 'perfil'], ['c/admin/grupos', 'Grupos', 'lista'], ['c/admin/accesos', 'Accesos', 'candado'], ['c/admin/calendario', 'Calendario escolar', 'cal'], ['c/admin/pagos', 'Pagos', 'pagos'], ['c/admin/avisos', 'Avisos', 'msg'], ['c/admin/profesores', 'Profesores', 'lista'], ['c/admin/boletas', 'Boletas', 'act'], ['c/admin/personal', 'Personal', 'perfil']];
 }
 // Personal de la escuela: cargos y el interruptor «ver datos»
 const CARGOS = {director: 'Dirección', subdirector: 'Subdirección', 'control escolar': 'Control escolar', 'trabajo social': 'Trabajo social', prefectura: 'Prefectura', coordinacion: 'Coordinación', otro: 'Personal administrativo', mantenimiento: 'Mantenimiento'};
@@ -182,6 +182,7 @@ async function pintarConectado(r) {
     if (yo.rol === 'padre') { if (r === 'c/hijo/mensajes') return await vMensajes('c/hijo/mensajes'); return await vPadre(); }
     if (yo.rol === 'profesor') { if (p[1] === 'g' && C.cache.misGrupos.some(g => g.id === p[2])) return await vGrupo(p[2], p[3] || 'lista'); return await vProfGrupos(); }
     if (yo.rol === 'admin' && (!puedeVerDatos(yo) || r === 'c/admin/personal')) return await vAdminPersonal();
+    if (yo.rol === 'admin' && r === 'c/admin/boletas') return await vAdminBoletas();
     if (yo.rol === 'admin') { if (r === 'c/admin/alumnos') return await vAdminAlumnos(); if (r === 'c/admin/profesores') return await vAdminProfesores(); if (r === 'c/admin/avisos') return await vAdminAvisos(); if (r === 'c/admin/calendario') return await vAdminCalendario(); if (r === 'c/admin/grupos') return await vAdminGrupos(); if (r === 'c/admin/accesos') return await vAdminAccesos(); if (r === 'c/admin/pagos') return await vAdminPagos(); return await vAdmin(); }
   } catch (e) { marcoC(r, 'Error', fallo(e)); }
 }
@@ -474,7 +475,7 @@ async function vAdminAlumnos() {
     main().innerHTML = `
      <section class="tarjeta"><div class="fila" style="flex-wrap:wrap"><input id="aq" placeholder="Buscar por nombre o matrícula" value="${esc(filtroAdmin.q)}" style="flex:1;min-width:200px"><button class="btn" id="aalta" style="padding:10px 14px;font-size:13px">+ Dar de alta</button></div>
       <div class="tabs" id="anv">${[['', 'Todos'], ...Object.entries(NIVELES)].map(([k, t]) => `<button data-n="${k}" class="suave ${filtroAdmin.nivel === k ? 'activo' : ''}">${t} (${k ? alumnos.filter(a => a.nivel === k).length : alumnos.length})</button>`).join('')}</div>
-      <form id="afalta" class="oculto" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--linea);padding-top:12px"><div class="form"><label>Nombre completo<input id="an" required></label><label>Nivel<select id="anl">${Object.entries(NIVELES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label><label>Grado<input id="ag" placeholder="Ej. 2.º de secundaria"></label><label>Grupo<select id="agr"></select></label><label>Matrícula<input id="am" placeholder="Opcional"></label></div><b style="font-size:13px;margin-top:4px">Mamá, papá o tutor</b><div class="form"><label>Nombre<input id="atn" placeholder="Ej. Laura Ríos Peña"></label><label>Parentesco<select id="atp"><option>Mamá</option><option>Papá</option><option>Tutor</option></select></label></div>
+      <form id="afalta" class="oculto" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--linea);padding-top:12px"><div class="form"><label>Nombre completo<input id="an" required></label><label>Nivel<select id="anl">${Object.entries(NIVELES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label><label>Grado<input id="ag" placeholder="Ej. 2.º de secundaria"></label><label>Grupo<select id="agr"></select></label><label>CURP<input id="acu" maxlength="18" style="text-transform:uppercase"></label><label>Matrícula<input id="am" placeholder="Opcional"></label></div><b style="font-size:13px;margin-top:4px">Mamá, papá o tutor</b><div class="form"><label>Nombre<input id="atn" placeholder="Ej. Laura Ríos Peña"></label><label>Parentesco<select id="atp"><option>Mamá</option><option>Papá</option><option>Tutor</option></select></label></div>
        <div class="form"><label>Correo<input id="atc" type="email" placeholder="Para restablecer su contraseña si la olvida"></label><label>Teléfono<input id="att" placeholder="Opcional"></label></div>
               <button class="btn" type="submit">Guardar alumno</button>
 </form>
@@ -484,7 +485,7 @@ async function vAdminAlumnos() {
     const q2 = main().querySelector('#aq'); q2.oninput = () => { filtroAdmin.q = q2.value; const p = q2.selectionStart; pinta(); const q3 = main().querySelector('#aq'); q3.focus(); q3.setSelectionRange(p, p); };
     main().onclick = e => { const fi = e.target.closest('[data-ficha]'); if (fi) { e.preventDefault(); return fichaAlumno(d, fi.dataset.ficha); } const b = e.target.closest('#anv button'); if (b) { filtroAdmin.nivel = b.dataset.n; pinta(); } if (e.target.id === 'aalta') main().querySelector('#afalta').classList.toggle('oculto'); };
     main().querySelector('#afalta').onsubmit = async e => { e.preventDefault(); const f = e.target;
-      try { const [p] = await db().insertar('personas', [{rol: 'alumno', nombre: f.querySelector('#an').value.trim(), nivel: f.querySelector('#anl').value, grado: f.querySelector('#ag').value.trim() || null, usuario: f.querySelector('#am').value.trim() || null}]);
+      try { const [p] = await db().insertar('personas', [{rol: 'alumno', nombre: f.querySelector('#an').value.trim(), nivel: f.querySelector('#anl').value, grado: f.querySelector('#ag').value.trim() || null, usuario: f.querySelector('#am').value.trim() || null, curp: f.querySelector('#acu').value.trim().toUpperCase() || null}]);
         if (f.querySelector('#agr').value) { const g0 = d.grupos.find(g => g.id === f.querySelector('#agr').value); await db().insertar('inscripciones', d.grupos.filter(g => g.nivel === g0.nivel && g.nombre === g0.nombre).map(g => ({grupo_id: g.id, alumno_id: p.id}))); }
         const tn = f.querySelector('#atn').value.trim(), tc = f.querySelector('#atc').value.trim().toLowerCase();
         if (tn || tc) { let papa = d.personas.find(x => x.rol === 'padre' && ((tc && (x.correo || '').toLowerCase() === tc) || (tn && x.nombre.toLowerCase() === tn.toLowerCase())));
@@ -668,7 +669,8 @@ function leerCSV(t) {
 }
 // Convierte una hoja en objetos con las columnas conocidas (no importa el orden ni los acentos).
 const COLUMNAS = {nivel: 'nivel', grupo: 'grupo', salon: 'grupo', materia: 'materia', asignatura: 'materia', profesor: 'profesor', maestro: 'profesor', docente: 'profesor', dias: 'dias', inicio: 'inicio', 'hora inicio': 'inicio', fin: 'fin', 'hora fin': 'fin', aula: 'aula',
-  nombre: 'nombre', alumno: 'nombre', 'nombre completo': 'nombre', grado: 'grado', matricula: 'matricula', 'fecha de nacimiento': 'nacimiento', nacimiento: 'nacimiento', tutor: 'tutor', 'mama o papa': 'tutor', parentesco: 'parentesco'};
+  nombre: 'nombre', alumno: 'nombre', 'nombre completo': 'nombre', grado: 'grado', matricula: 'matricula', 'fecha de nacimiento': 'nacimiento', nacimiento: 'nacimiento', tutor: 'tutor', 'mama o papa': 'tutor', parentesco: 'parentesco', curp: 'curp',
+  'correo del tutor': 'tutor_correo', 'correo tutor': 'tutor_correo', 'telefono del tutor': 'tutor_tel', 'telefono tutor': 'tutor_tel'};
 function aObjetos(filas) {
   const cab = (filas[0] || []).map(c => COLUMNAS[normal(c)] || null);
   return filas.slice(1).map((f, i) => { const o = {_fila: i + 2}; cab.forEach((k, j) => { if (k) o[k] = typeof f[j] === 'string' ? f[j].trim() : f[j]; }); return o; })
@@ -810,30 +812,54 @@ function analizarImport(hojas, d) {
   if (!filasG.length && !filasA.length) throw new Error('No encontré las hojas "Grupos" ni "Alumnos". Usa la plantilla.');
   const avisos = [], profesNuevos = new Map(), grupos = [], alumnos = [], salonesNuevos = new Set();
   const profPorNombre = n => d.personas.find(p => p.rol === 'profesor' && normal(p.nombre) === normal(n));
+  const porMateria = new Map();
   for (const r of filasG) {
     const nivel = nivelDe(r.nivel) || nivelDe(r.grupo); if (!nivel || !r.grupo || !r.materia) { avisos.push(`Grupos, fila ${r._fila}: falta el nivel, el grupo o la materia.`); continue; }
     const materia = normal(r.materia) === 'titular' ? 'Grupo (titular)' : String(r.materia), dias = diasDe(r.dias), ini = horaDe(r.inicio), fin = horaDe(r.fin);
-    if (!dias.length || !ini || !fin) avisos.push(`Grupos, fila ${r._fila} (${r.grupo} · ${r.materia}): el horario no está completo; se guarda sin horario.`);
-    let prof = null; if (r.profesor) { prof = profPorNombre(r.profesor); if (!prof && !profesNuevos.has(normal(r.profesor))) profesNuevos.set(normal(r.profesor), {nombre: String(r.profesor), nivel, materia: nomMateria({materia})}); }
-    const existe = d.grupos.find(g => g.nivel === nivel && normal(g.nombre) === normal(r.grupo) && normal(g.materia) === normal(materia));
-    if (!d.salones[`${nivel}|${d.grupos.find(g => g.nivel === nivel && normal(g.nombre) === normal(r.grupo))?.nombre}`]) salonesNuevos.add(`${nivel}|${r.grupo}`);
-    grupos.push({accion: existe ? 'actualizar' : 'nueva', existe, nivel, nombre: existe?.nombre || String(r.grupo), materia, profesor: r.profesor ? String(r.profesor) : '', profId: prof?.id || null,
-      horario: dias.length && ini && fin ? dias.map(x => ({dia: x, inicio: ini, fin})) : [], aula: r.aula ? String(r.aula) : null, cambia: existe && (existe.profesor_id !== (prof?.id || existe.profesor_id) || (r.aula && existe.aula !== String(r.aula)))});
+    if (!dias.length || !ini || !fin) avisos.push(`Grupos, fila ${r._fila} (${r.grupo} · ${r.materia}): el horario no está completo; esa fila se guarda sin horario.`);
+    const horas = dias.length && ini && fin ? dias.map(x => ({dia: x, inicio: ini, fin})) : [];
+    const clave = `${nivel}|${normal(r.grupo)}|${normal(materia)}`, ya = porMateria.get(clave);
+    if (ya) {   // la misma materia en otro renglón (otro día u otro horario): se junta
+      for (const h of horas) if (!ya.horario.some(x => x.dia === h.dia && x.inicio === h.inicio)) ya.horario.push(h);
+      if (!ya.profesor && r.profesor) ya.profesor = String(r.profesor);
+      else if (r.profesor && normal(ya.profesor) !== normal(r.profesor)) avisos.push(`Grupos, fila ${r._fila}: ${r.grupo} · ${r.materia} ya tiene a ${ya.profesor}; se queda con ese profesor.`);
+      if (!ya.aula && r.aula) ya.aula = String(r.aula);
+      continue;
+    }
+    const g = {nivel, grupo: String(r.grupo), materia, profesor: r.profesor ? String(r.profesor) : '', horario: horas, aula: r.aula ? String(r.aula) : null};
+    porMateria.set(clave, g);
+  }
+  const firmaH = h => JSON.stringify((h || []).map(x => [+x.dia, x.inicio, x.fin]).sort());
+  for (const g of porMateria.values()) {
+    let prof = null; if (g.profesor) { prof = profPorNombre(g.profesor); if (!prof && !profesNuevos.has(normal(g.profesor))) profesNuevos.set(normal(g.profesor), {nombre: g.profesor, nivel: g.nivel, materia: nomMateria({materia: g.materia})}); }
+    const existe = d.grupos.find(x => x.nivel === g.nivel && normal(x.nombre) === normal(g.grupo) && normal(x.materia) === normal(g.materia));
+    if (!d.grupos.some(x => x.nivel === g.nivel && normal(x.nombre) === normal(g.grupo))) salonesNuevos.add(`${g.nivel}|${g.grupo}`);
+    g.horario.sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio));
+    grupos.push({accion: existe ? 'actualizar' : 'nueva', existe, nivel: g.nivel, nombre: existe?.nombre || g.grupo, materia: g.materia, profesor: g.profesor, profId: prof?.id || null, horario: g.horario, aula: g.aula,
+      cambia: existe && ((!!g.profesor && existe.profesor_id !== (prof?.id || null)) || (g.aula && existe.aula !== g.aula) || (g.horario.length && firmaH(existe.horario) !== firmaH(g.horario)))});
   }
   const salonExiste = (nivel, nombre) => Object.values(d.salones).find(s => s.nivel === nivel && normal(s.nombre) === normal(nombre)) || (grupos.some(g => g.nivel === nivel && normal(g.nombre) === normal(nombre)) ? {nombre: grupos.find(g => g.nivel === nivel && normal(g.nombre) === normal(nombre)).nombre, nuevo: true} : null);
+  const vistos = new Map();
   for (const r of filasA) {
     const nivel = nivelDe(r.nivel) || nivelDe(r.grupo); if (!r.nombre || !nivel || !r.grupo) { avisos.push(`Alumnos, fila ${r._fila}: falta el nombre, el nivel o el grupo.`); continue; }
     const sal = salonExiste(nivel, r.grupo); if (!sal) { avisos.push(`Alumnos, fila ${r._fila} (${r.nombre}): el grupo "${r.grupo}" no existe ni viene en la hoja Grupos; no se importa.`); continue; }
-    const mat = r.matricula != null && r.matricula !== '' ? String(r.matricula) : null;
-    const ya = d.personas.find(p => p.rol === 'alumno' && ((mat && p.usuario === mat) || (normal(p.nombre) === normal(r.nombre) && p.nivel === nivel)));
+    let mat = r.matricula != null && r.matricula !== '' ? String(r.matricula).trim() : null;
+    const clave = mat ? 'm:' + normal(mat) : `n:${nivel}|${normal(r.nombre)}`;
+    if (vistos.has(clave)) { avisos.push(`Alumnos, fila ${r._fila} (${r.nombre}): ya venía en la fila ${vistos.get(clave)}; no se repite.`); continue; } vistos.set(clave, r._fila);
+    if (mat && d.personas.some(p => p.rol !== 'alumno' && normal(p.usuario || '') === normal(mat))) { avisos.push(`Alumnos, fila ${r._fila}: la matrícula ${mat} ya la usa otra cuenta; se le asignará una nueva.`); mat = null; }
+    const ya = d.personas.find(p => p.rol === 'alumno' && ((mat && normal(p.usuario || '') === normal(mat)) || (normal(p.nombre) === normal(r.nombre) && p.nivel === nivel)));
     const actual = ya && salonDe(d, ya.id, nivel);
     if (ya && mat && ya.usuario === mat && normal(ya.nombre) !== normal(r.nombre)) avisos.push(`Alumnos, fila ${r._fila}: la matrícula ${mat} es de ${ya.nombre}, pero en el archivo dice "${r.nombre}". Se usa el alumno de esa matrícula.`);
     const accion = !ya ? 'nuevo' : actual && normal(actual.nombre) === normal(sal.nombre) ? 'igual' : actual ? 'mover' : 'inscribir';
     if (ya && ya.estado && ya.estado !== 'activo') avisos.push(`Alumnos, fila ${r._fila}: ${ya.nombre} estaba dado de baja o transferido; se reactiva.`);
     const nac = r.nacimiento ? fechaDe(r.nacimiento) : null; if (r.nacimiento && !nac) avisos.push(`Alumnos, fila ${r._fila}: no entendí la fecha de nacimiento "${r.nacimiento}".`);
-    alumnos.push({accion, ya, actual, nivel, salon: sal.nombre, nombre: String(r.nombre), grado: r.grado ? String(r.grado) : null, matricula: mat, nacimiento: nac, tutor: r.tutor ? String(r.tutor) : '', parentesco: r.parentesco ? String(r.parentesco) : 'Mamá'});
+    alumnos.push({accion, ya, actual, nivel, salon: sal.nombre, nombre: String(r.nombre), grado: r.grado ? String(r.grado) : null, matricula: mat, nacimiento: nac, tutor: r.tutor ? String(r.tutor) : '', tutorCorreo: r.tutor_correo ? String(r.tutor_correo).trim().toLowerCase() : null, tutorTel: r.tutor_tel ? String(r.tutor_tel) : null, parentesco: r.parentesco ? String(r.parentesco) : 'Mamá', curp: r.curp ? String(r.curp).trim().toUpperCase() : null});
   }
-  return {grupos, alumnos, profesNuevos: [...profesNuevos.values()], avisos, salonesNuevos: [...salonesNuevos]};
+  const papaExiste = a => d.personas.find(p => p.rol === 'padre' && ((a.tutorCorreo && (p.correo || '').toLowerCase() === a.tutorCorreo) || normal(p.nombre) === normal(a.tutor)));
+  const hijosDe = {}; for (const a of alumnos) if (a.tutor) (hijosDe[a.tutorCorreo || normal(a.tutor)] ??= {nombre: a.tutor, n: 0}).n++;
+  for (const t of Object.values(hijosDe).sort((x, y) => x.n - y.n)) if (t.n > 6) avisos.unshift(`${t.nombre} aparece como tutor de ${t.n} alumnos: quedará como una sola persona con todos esos hijos. Si son personas distintas con el mismo nombre, agrega la columna «Correo del tutor».`);
+  const papasNuevos = new Set(alumnos.filter(a => a.tutor && !papaExiste(a)).map(a => a.tutorCorreo || normal(a.tutor)));
+  return {grupos, alumnos, profesNuevos: [...profesNuevos.values()], avisos, salonesNuevos: [...salonesNuevos], papasNuevos: papasNuevos.size};
 }
 function planHTML(p) {
   const n = (l, a) => l.filter(x => x.accion === a).length, chip = (t, c = '') => `<span class="chip ${c}">${t}</span>`;
@@ -841,38 +867,58 @@ function planHTML(p) {
   return `<div style="display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--linea);padding-top:12px">
    <div class="fila"><h2 style="font-size:16px">Revisión de ${esc(p.archivo || 'tu archivo')}</h2></div>
    <div style="display:flex;gap:6px;flex-wrap:wrap">${p.salonesNuevos.length ? chip(p.salonesNuevos.length + ' grupos nuevos', 'ok') : ''}${n(p.grupos, 'nueva') ? chip(n(p.grupos, 'nueva') + ' materias nuevas', 'ok') : ''}${p.grupos.filter(g => g.cambia).length ? chip(p.grupos.filter(g => g.cambia).length + ' materias cambian de profesor o aula', 'aviso') : ''}${p.profesNuevos.length ? chip(p.profesNuevos.length + ' profesores nuevos', 'ok') : ''}
-    ${n(p.alumnos, 'nuevo') ? chip(n(p.alumnos, 'nuevo') + ' alumnos nuevos', 'ok') : ''}${n(p.alumnos, 'inscribir') ? chip(n(p.alumnos, 'inscribir') + ' alumnos se asignan a grupo', 'ok') : ''}${n(p.alumnos, 'mover') ? chip(n(p.alumnos, 'mover') + ' alumnos cambian de grupo', 'aviso') : ''}${sinCambio ? chip(sinCambio + ' sin cambios') : ''}${p.avisos.length ? chip(p.avisos.length + ' por revisar', 'mal') : ''}</div>
-   ${p.avisos.length ? `<div class="lista">${p.avisos.slice(0, 20).map(a => `<div class="it" style="padding:6px 0"><span class="chip mal">Revisar</span><div class="t"><span style="color:var(--tinta)">${esc(a)}</span></div></div>`).join('')}</div>` : ''}
+    ${n(p.alumnos, 'nuevo') ? chip(n(p.alumnos, 'nuevo') + ' alumnos nuevos', 'ok') : ''}${p.papasNuevos ? chip(p.papasNuevos + ' mamás, papás o tutores nuevos', 'ok') : ''}${n(p.alumnos, 'inscribir') ? chip(n(p.alumnos, 'inscribir') + ' alumnos se asignan a grupo', 'ok') : ''}${n(p.alumnos, 'mover') ? chip(n(p.alumnos, 'mover') + ' alumnos cambian de grupo', 'aviso') : ''}${sinCambio ? chip(sinCambio + ' sin cambios') : ''}${p.avisos.length ? chip(p.avisos.length + ' por revisar', 'mal') : ''}</div>
+   ${p.avisos.length ? `<div class="lista">${p.avisos.slice(0, 20).map(a => `<div class="it" style="padding:6px 0"><span class="chip mal">Revisar</span><div class="t"><span style="color:var(--tinta)">${esc(a)}</span></div></div>`).join('')}${p.avisos.length > 20 ? `<div style="font-size:13px;color:var(--gris)">…y ${p.avisos.length - 20} avisos más.</div>` : ''}</div>` : ''}
    ${p.profesNuevos.length ? `<div><b style="font-size:13px">Profesores que se darán de alta</b><div style="font-size:13px;color:var(--gris)">${p.profesNuevos.map(x => esc(x.nombre)).join(', ')} (su cuenta para entrar se crea aparte)</div></div>` : ''}
    ${p.alumnos.some(a => a.accion === 'mover') ? `<div><b style="font-size:13px">Cambios de grupo</b><div class="lista">${p.alumnos.filter(a => a.accion === 'mover').slice(0, 30).map(a => `<div class="it" style="padding:6px 0"><div class="t"><b style="font-size:14px">${esc(a.ya.nombre)}</b><span>${esc(a.actual.nombre)} → ${esc(a.salon)}</span></div></div>`).join('')}</div></div>` : ''}
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="gimpok">Importar</button><button class="btn sec" id="gimpno">Cancelar</button><span id="gimpmsg" style="font-size:13px;color:var(--gris);align-self:center"></span></div></div>`;
 }
 async function importar(p, btn) {
   btn.disabled = true; const msg = t => { const el = document.getElementById('gimpmsg'); if (el) el.textContent = t; };
+  // Se guarda en lotes (cientos de filas por llamada): así 2,000 alumnos tardan segundos, no minutos.
+  const lotes = (a, n = 400) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+  const meter = async (t, filas, etiqueta) => { const out = []; let k = 0; for (const l of lotes(filas)) { msg(`${etiqueta}: ${k += l.length} de ${filas.length}…`); out.push(...await db().insertar(t, l)); } return out; };
+  const t0 = Date.now();
   try {
     let d = await datosGrupos(); const profId = {};
-    msg('Dando de alta profesores…');
-    for (const x of p.profesNuevos) { const [r] = await db().insertar('personas', [{rol: 'profesor', nivel: x.nivel, nombre: x.nombre, grado: x.materia}]); profId[normal(x.nombre)] = r.id; }
-    msg('Guardando grupos y materias…');
-    for (const g of p.grupos) {
-      const prof = g.profId || profId[normal(g.profesor)] || null, fila = {nombre: g.nombre, nivel: g.nivel, materia: g.materia, aula: g.aula, ...(g.horario.length ? {horario: g.horario} : {}), ...(prof ? {profesor_id: prof} : {})};
-      if (g.existe) await db().actualizar('grupos', fila, {id: g.existe.id}); else await db().insertar('grupos', [{id: idNuevo(d, g.nombre, g.materia), horario: [], ...fila}]);
-    }
-    d = await datosGrupos(); const salon = (nivel, nombre) => Object.values(d.salones).find(s => s.nivel === nivel && normal(s.nombre) === normal(nombre));
-    let k = 0;
-    for (const a of p.alumnos) {
-      msg(`Alumnos: ${++k} de ${p.alumnos.length}…`); const dest = salon(a.nivel, a.salon); if (!dest) continue;
-      let id = a.ya?.id;
-      if (!id) { const [r] = await db().insertar('personas', [{rol: 'alumno', nivel: a.nivel, nombre: a.nombre, grado: a.grado, usuario: a.matricula, fecha_nacimiento: a.nacimiento}]); id = r.id; }
-      else { const cambios = {estado: 'activo', ...(a.grado ? {grado: a.grado} : {}), ...(a.nacimiento ? {fecha_nacimiento: a.nacimiento} : {})}; await db().actualizar('personas', cambios, {id}); }
-      if (a.accion === 'mover') { const viejo = salon(a.nivel, a.actual.nombre); if (viejo) await sacar(id, viejo); }
-      if (a.accion !== 'igual') { await inscribir(id, dest, d.ins);
-        await db().insertar('movimientos', [{alumno_id: id, tipo: a.accion === 'mover' ? 'cambio_grupo' : 'alta', de_grupo: a.accion === 'mover' ? a.actual.nombre : null, a_grupo: dest.nombre, motivo: 'Importación desde Excel', hecho_por: C.yo.id}]); }
-      if (a.tutor) { let papa = d.personas.find(x => x.rol === 'padre' && normal(x.nombre) === normal(a.tutor));
-        if (!papa) { [papa] = await db().insertar('personas', [{rol: 'padre', nombre: a.tutor, grado: 'Familia de ' + a.nombre.split(' ')[0]}]); d.personas.push(papa); }
-        if (!d.tutores.some(t => t.padre_id === papa.id && t.alumno_id === id)) { await db().insertar('tutores', [{padre_id: papa.id, alumno_id: id, parentesco: a.parentesco}]); d.tutores.push({padre_id: papa.id, alumno_id: id}); } }
-    }
-    const resumen = `Listo: ${p.grupos.length} materias y ${p.alumnos.length} alumnos revisados.`;
+    (await meter('personas', p.profesNuevos.map(x => ({rol: 'profesor', nivel: x.nivel, nombre: x.nombre, grado: x.materia})), 'Profesores')).forEach(r => profId[normal(r.nombre)] = r.id);
+    const filaG = g => { const prof = g.profId || profId[normal(g.profesor)] || null; return {nombre: g.nombre, nivel: g.nivel, materia: g.materia, aula: g.aula, ...(g.horario.length ? {horario: g.horario} : {}), ...(prof ? {profesor_id: prof} : {})}; };
+    await meter('grupos', p.grupos.filter(g => !g.existe).map(g => ({id: idNuevo(d, g.nombre, g.materia), horario: [], ...filaG(g)})), 'Materias');
+    const cambian = p.grupos.filter(g => g.existe && g.cambia); let k = 0;
+    for (const g of cambian) { msg(`Actualizando materias: ${++k} de ${cambian.length}…`); await db().actualizar('grupos', filaG(g), {id: g.existe.id}); }
+    d = await datosGrupos();
+    const salones = {}; for (const s of Object.values(d.salones)) salones[`${s.nivel}|${normal(s.nombre)}`] = s;
+    const salon = (nivel, nombre) => salones[`${nivel}|${normal(nombre)}`];
+    const lista = p.alumnos.filter(a => salon(a.nivel, a.salon));
+    // Alumnos nuevos
+    const nuevos = lista.filter(a => !a.ya);
+    const creados = await meter('personas', nuevos.map(a => ({rol: 'alumno', nivel: a.nivel, nombre: a.nombre, grado: a.grado, usuario: a.matricula, fecha_nacimiento: a.nacimiento, ...(a.curp ? {curp: a.curp} : {})})), 'Alumnos');
+    nuevos.forEach((a, i) => a.id = creados[i].id);
+    // Alumnos que ya existían: solo se toca lo que cambió
+    const cambiar = lista.filter(a => a.ya && ((a.ya.estado && a.ya.estado !== 'activo') || (a.grado && a.grado !== a.ya.grado) || (a.nacimiento && a.nacimiento !== a.ya.fecha_nacimiento) || (a.curp && a.curp !== a.ya.curp))); k = 0;
+    for (const a of cambiar) { msg(`Actualizando alumnos: ${++k} de ${cambiar.length}…`); await db().actualizar('personas', {estado: 'activo', ...(a.grado ? {grado: a.grado} : {}), ...(a.nacimiento ? {fecha_nacimiento: a.nacimiento} : {}), ...(a.curp ? {curp: a.curp} : {})}, {id: a.ya.id}); }
+    lista.filter(a => a.ya).forEach(a => a.id = a.ya.id);
+    k = 0; for (const a of lista.filter(a => a.accion === 'mover')) { msg(`Cambios de grupo: ${++k}…`); const viejo = salon(a.nivel, a.actual.nombre); if (viejo) await sacar(a.id, viejo); }
+    // Inscripciones y movimientos
+    const ya = new Set(d.ins.map(i => i.grupo_id + '|' + i.alumno_id)), insc = [], movs = [];
+    for (const a of lista.filter(a => a.accion !== 'igual')) { const dest = salon(a.nivel, a.salon);
+      for (const g of dest.grupos) if (!ya.has(g.id + '|' + a.id)) { ya.add(g.id + '|' + a.id); insc.push({grupo_id: g.id, alumno_id: a.id}); }
+      movs.push({alumno_id: a.id, tipo: a.accion === 'mover' ? 'cambio_grupo' : 'alta', de_grupo: a.accion === 'mover' ? a.actual.nombre : null, a_grupo: dest.nombre, motivo: 'Importación desde Excel', hecho_por: C.yo.id}); }
+    await meter('inscripciones', insc, 'Inscripciones');
+    await meter('movimientos', movs, 'Historial');
+    // Mamás, papás o tutores: una sola persona aunque tenga varios hijos (en el mismo nivel o en otros)
+    const papas = d.personas.filter(x => x.rol === 'padre'), porCorreo = {}, porNombre = {};
+    const guardaPapa = x => { if (x.correo) porCorreo[x.correo.toLowerCase()] = x; porNombre[normal(x.nombre)] ??= x; };
+    papas.forEach(guardaPapa);
+    const busca = a => (a.tutorCorreo && porCorreo[a.tutorCorreo]) || porNombre[normal(a.tutor)];
+    const conTutor = lista.filter(a => a.tutor), faltan = new Map();
+    for (const a of conTutor) if (!busca(a)) { const c = a.tutorCorreo || normal(a.tutor); if (!faltan.has(c)) faltan.set(c, {rol: 'padre', nombre: a.tutor, correo: a.tutorCorreo, telefono: a.tutorTel, grado: 'Familia de ' + a.nombre.split(' ')[0]}); }
+    (await meter('personas', [...faltan.values()], 'Familias')).forEach(guardaPapa);
+    const ligas = new Set(d.tutores.map(t => t.padre_id + '|' + t.alumno_id)), tut = [];
+    for (const a of conTutor) { const papa = busca(a); if (papa && !ligas.has(papa.id + '|' + a.id)) { ligas.add(papa.id + '|' + a.id); tut.push({padre_id: papa.id, alumno_id: a.id, parentesco: a.parentesco}); } }
+    await meter('tutores', tut, 'Familias (ligas)');
+    const seg = Math.max(1, Math.round((Date.now() - t0) / 1000));
+    const resumen = `Listo en ${seg} s: ${p.profesNuevos.length} profesores, ${p.grupos.filter(g => !g.existe).length} materias, ${nuevos.length} alumnos y ${faltan.size} familias nuevos.`;
     estGrupos.plan = null; alert(resumen); vAdminGrupos();
   } catch (x) { msg(''); alert('La importación se detuvo: ' + x.message + '\nLo que ya se guardó se queda; puedes volver a subir el archivo y solo se aplicará lo que falte.'); btn.disabled = false; }
 }
@@ -930,7 +976,7 @@ async function fichaAlumno(d, id) {
   const dato = (t, v) => v ? `<div class="cv"><small>${t}</small><b style="font-size:15px">${v}</b></div>` : '';
   fondo.querySelector('.hoja-papel').innerHTML = `
     <div class="fila" style="align-items:flex-start"><div><h2 style="margin:0">${esc(a.nombre)}</h2><span style="color:var(--gris);font-size:14px">${NIVELES[a.nivel] || ''}${a.grado ? ' · ' + esc(a.grado) : ''}${salon ? ' · ' + esc(salon) : ''}</span></div><button class="btn sec" id="fcerrar" style="padding:8px 12px;font-size:13px">Cerrar</button></div>
-    <div class="ficha-datos">${dato('Matrícula', esc(a.usuario || '—'))}${dato('Estado', a.estado === 'baja' ? 'Baja' : a.estado === 'transferido' ? 'Transferido' : 'Activo')}${dato('Edad', edad != null ? edad + ' años' : '')}${dato('Asistencia (4 semanas)', asis != null ? asis + ' %' : '')}${dato('Cuenta', a.auth_id ? 'Sí entra' : 'Sin acceso')}</div>
+    <div class="ficha-datos">${dato('Matrícula', esc(a.usuario || '—'))}${dato('CURP', esc(a.curp || ''))}${dato('Estado', a.estado === 'baja' ? 'Baja' : a.estado === 'transferido' ? 'Transferido' : 'Activo')}${dato('Edad', edad != null ? edad + ' años' : '')}${dato('Asistencia (4 semanas)', asis != null ? asis + ' %' : '')}${dato('Cuenta', a.auth_id ? 'Sí entra' : 'Sin acceso')}</div>
     <h3 style="margin:18px 0 8px">Horario</h3>
     ${clases.length ? `<div style="overflow-x:auto"><table class="horario-f"><thead><tr><th>Hora</th>${dias.map(x => `<th>${DIAS[x]}</th>`).join('')}</tr></thead><tbody>${horas.map(hh => `<tr><td style="white-space:nowrap;color:var(--gris)">${hh}</td>${dias.map(x => { const c = clases.filter(c => c.dia === x && c.ini + '–' + c.fin === hh); return `<td>${c.map(c => `<b>${esc(c.materia)}</b><span>${esc(c.prof)}${c.aula ? ' · ' + esc(c.aula) : ''}</span>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vacio" style="margin:0">Todavía no está en ningún grupo con horario.</p>'}
     <h3 style="margin:18px 0 8px">Mamá, papá o tutor</h3>

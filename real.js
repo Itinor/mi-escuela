@@ -90,6 +90,25 @@ async function cargarGrupos(grupos, soloAlumno, nombreAlumno) {
   }
   return {personas, ins};
 }
+// Calificaciones para boletas (control escolar): el mismo cálculo que ven alumnos, papás y profesores.
+window.notasBoleta = async (grupos, conEnCurso) => {
+  const antes = REAL;
+  REAL = {persona: C.yo, rol: 'admin', rutas: [], fechas: {}, faltas: {}, grupos, profes: {}, avisos: [], leidos: new Set(), pagos: [], notas: [], asisInfo: {}};
+  try {
+    prepararCal(grupos, await L('calendario', {}, {orden: 'fecha'}), grupos[0]?.nivel);
+    await cargarGrupos(grupos, null);
+    const out = {};
+    for (const g of grupos) {
+      const ps = periodos(g.id);
+      for (const [m] of ALUMNOS_G[g.id]) {
+        const cs = ps.map(p => calcPeriodo(g.id, m, p.n)), suma = k => cs.reduce((a, c) => a + c[k], 0);
+        (out[m] ??= {})[g.id] = {periodos: cs.map(c => c.final ?? (conEnCurso && c.abierto ? c.alMomento : null)),
+          final: calcSemestre(g.id, m) ?? (conEnCurso ? alMomentoSem(g.id, m) : null), P: suma('P'), R: suma('R'), F: suma('F')};
+      }
+    }
+    return out;
+  } finally { REAL = antes; }
+};
 const comoGrupoProf = g => ({id: g.id, cl: claveDe(g), nombre: g.nombre, nivel: g.nivel, horario: (g.horario || []).map(h => ({dia: +h.dia, inicio: h.inicio, fin: h.fin})), aula: g.aula || '', i: g.horario?.[0]?.inicio, f: g.horario?.[0]?.fin});
 const notaGrupo = (g, m) => calcSemestre(g, m) ?? alMomentoSem(g, m);
 

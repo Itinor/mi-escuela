@@ -8,7 +8,7 @@
 create extension if not exists pgcrypto with schema extensions;
 
 -- ---------- Limpieza (para poder correrlo otra vez) ----------
-drop table if exists public.llaves, public.accesos_log, public.movimientos, public.pagos, public.calendario, public.historial, public.capturas, public.formas_calificar, public.avisos_leidos, public.avisos,
+drop table if exists public.plantillas_boleta, public.llaves, public.accesos_log, public.movimientos, public.pagos, public.calendario, public.historial, public.capturas, public.formas_calificar, public.avisos_leidos, public.avisos,
   public.anotaciones, public.mensajes, public.entregas, public.tareas, public.asistencia,
   public.tutores, public.inscripciones, public.grupos, public.personas cascade;
 delete from auth.identities where user_id in (select id from auth.users where email like '%@escuela.test');
@@ -25,6 +25,7 @@ create table public.personas (
   nombre    text not null,
   grado     text,
   fecha_nacimiento date,
+  curp      text,
   estado    text not null default 'activo' check (estado in ('activo','baja','transferido')),
   correo    text,                       -- correo real de contacto (para confirmar quién pide restablecer su contraseña)
   telefono  text,
@@ -213,6 +214,19 @@ create table public.movimientos (
 );
 
 -- Registro de accesos: quién creó o restableció cada cuenta y cuándo. La persona ve el suyo.
+-- Plantillas de boleta: la imagen de la boleta en blanco (la de la SEP o la de la escuela) y dónde va cada dato.
+create table public.plantillas_boleta (
+  id          bigint generated always as identity primary key,
+  nombre      text not null,
+  nivel       text check (nivel in ('kinder','primaria','secundaria','bachillerato','universidad')),
+  fondo       text,                    -- imagen como data URL. Vacía = boleta sencilla de miescuela
+  ancho       int,
+  alto        int,
+  campos      jsonb not null default '[]',
+  opciones    jsonb not null default '{}',
+  creada_por  uuid references public.personas(id) on delete set null,
+  actualizada_en timestamptz not null default now()
+);
 create table public.accesos_log (
   id         bigint generated always as identity primary key,
   persona_id uuid not null references public.personas(id) on delete cascade,
@@ -294,6 +308,8 @@ alter table public.historial enable row level security;
 alter table public.movimientos enable row level security;
 alter table public.accesos_log enable row level security;
 alter table public.llaves enable row level security;   -- sin políticas: solo las funciones de abajo la usan
+alter table public.plantillas_boleta enable row level security;
+create policy "personal maneja plantillas de boleta" on public.plantillas_boleta for all to authenticated using (public.es_admin()) with check (public.es_admin());
 create policy "ver registro de accesos" on public.accesos_log for select to authenticated using (public.es_admin() or persona_id = public.mi_persona());
 create policy "admin maneja movimientos" on public.movimientos for all to authenticated using (public.es_admin()) with check (public.es_admin());
 
@@ -406,8 +422,8 @@ grant execute on all functions in schema public to authenticated;
 -- Nadie (ni control escolar) puede cambiar a mano a qué cuenta corresponde una persona, ni su usuario, ni saltarse el cambio de contraseña:
 -- eso solo lo hacen las funciones de abajo, que dejan registro.
 revoke insert, update on public.personas from authenticated;
-grant insert (rol, nivel, nombre, grado, usuario, fecha_nacimiento, estado, correo, telefono) on public.personas to authenticated;
-grant update (nivel, nombre, grado, fecha_nacimiento, estado, correo, telefono) on public.personas to authenticated;
+grant insert (rol, nivel, nombre, grado, usuario, fecha_nacimiento, curp, estado, correo, telefono) on public.personas to authenticated;
+grant update (nivel, nombre, grado, fecha_nacimiento, curp, estado, correo, telefono) on public.personas to authenticated;
 
 -- ---------- Accesos: la escuela crea las cuentas; la contraseña se genera sola y solo se ve una vez ----------
 create or replace function public.clave_aleatoria() returns text language sql volatile set search_path = public, extensions as $$
@@ -683,6 +699,7 @@ begin
   end loop;
   -- Lucía, hermana menor de Pedro, en 4.º A de primaria: su mamá (cuenta de secundaria) ve a sus dos hijos.
   lu := pg_temp.alumno_sin_cuenta('Lucía Páramo García', 'primaria', '4.º de primaria', 'P4A-07');
+  update public.personas set curp = 'PAGL160315MCHRRCA4' where id = lu;   -- CURP inventada (prueba)
   insert into public.inscripciones select x.id, lu from public.grupos x where x.id = 'P4A' or x.id like 'P4A-%';
   insert into public.tutores (padre_id, alumno_id, parentesco) values (ms, lu, 'Mamá');
   update public.personas p set fecha_nacimiento = (select fecha_nacimiento from public.personas where id = case p.nivel when 'kinder' then pk when 'primaria' then pp when 'secundaria' then ps when 'bachillerato' then pb else pu end) + (abs(hashtext(p.id::text)) % 300) where p.rol = 'alumno' and p.fecha_nacimiento is null;

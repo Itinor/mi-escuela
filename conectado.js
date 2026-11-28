@@ -527,10 +527,16 @@ async function vAdminProfesores() {
      <div class="form"><label>Materia o especialidad<input name="materia" placeholder="Ej. Matemáticas"></label><label>Correo<input name="correo" type="email" required></label><label>Teléfono<input name="telefono"></label></div>
      <button class="btn" type="submit">Guardar</button></form></section>
    <section class="tarjeta"><div style="overflow-x:auto"><table><thead><tr><th>Profesor</th><th>Grupos</th><th class="num">Última lista</th><th class="num">Por calificar</th><th class="num ocultar-movil">Anotaciones</th></tr></thead><tbody>${profes.map(p => { const gs = d.grupos.filter(g => g.profesor_id === p.id), ul = d.asis.filter(a => gs.some(g => g.id === a.grupo_id)).map(a => a.fecha).sort().at(-1), pc = d.ents.filter(e => e.calificacion == null && e.archivo_nombre && gs.some(g => g.id === d.tareas.find(t => t.id === e.tarea_id)?.grupo_id && g.nivel !== 'kinder')).length;
-    return `<tr><td>${esc(p.nombre)}<br><span style="font-size:12px;color:var(--gris)">${NIVELES[p.nivel] || ''} · ${esc(p.grado || '')}</span></td><td>${gs.map(g => esc(g.nombre)).join(', ')}</td><td class="num">${ul ? fCorta2(ul) : '—'}</td><td class="num">${pc ? `<span class="chip aviso">${pc}</span>` : '0'}</td><td class="num ocultar-movil" data-notas="${p.id}">…</td></tr>`; }).join('')}</tbody></table></div></section>`;
-  main().querySelector('#pfn').onclick = () => main().querySelector('#pff').classList.toggle('oculto');
-  main().querySelector('#pff').onsubmit = async e => { e.preventDefault(); const f = e.target, v = n => f.elements[n].value.trim(), b = f.querySelector('button'); b.disabled = true;
-    try { await db().insertar('personas', [{rol: 'profesor', nombre: v('nombre'), nivel: v('nivel'), grado: v('materia') || null, correo: v('correo').toLowerCase(), telefono: v('telefono') || null}]);
+    return `<tr><td><a href="#" data-pedit="${p.id}" style="color:inherit;font-weight:600">${esc(p.nombre)}</a><br><span style="font-size:12px;color:var(--gris)">${NIVELES[p.nivel] || ''} · ${esc(p.grado || '')}</span></td><td>${gs.map(g => esc(g.nombre)).join(', ')}</td><td class="num">${ul ? fCorta2(ul) : '—'}</td><td class="num">${pc ? `<span class="chip aviso">${pc}</span>` : '0'}</td><td class="num ocultar-movil" data-notas="${p.id}">…</td></tr>`; }).join('')}</tbody></table></div></section>`;
+  const pf = main().querySelector('#pff');
+  main().querySelector('#pfn').onclick = () => { delete pf.dataset.edit; pf.reset(); pf.querySelector('button').textContent = 'Guardar'; pf.classList.toggle('oculto'); };
+  main().querySelectorAll('[data-pedit]').forEach(a => a.onclick = e => { e.preventDefault(); const p = d.P[a.dataset.pedit];
+    pf.dataset.edit = p.id; pf.elements.nombre.value = p.nombre; pf.elements.nivel.value = p.nivel || 'primaria'; pf.elements.materia.value = p.grado || ''; pf.elements.correo.value = p.correo || ''; pf.elements.telefono.value = p.telefono || '';
+    pf.querySelector('button').textContent = 'Guardar cambios'; pf.classList.remove('oculto'); scrollTo({top: 0, behavior: 'smooth'}); pf.elements.nombre.focus(); });
+  pf.onsubmit = async e => { e.preventDefault(); const f = e.target, v = n => f.elements[n].value.trim(), b = f.querySelector('button'); b.disabled = true;
+    const fila = {nombre: v('nombre'), nivel: v('nivel'), grado: v('materia') || null, correo: v('correo').toLowerCase(), telefono: v('telefono') || null};
+    try { if (f.dataset.edit) { await db().actualizar('personas', fila, {id: f.dataset.edit}); return vAdminProfesores(); }
+      await db().insertar('personas', [{rol: 'profesor', ...fila}]);
       estAccesos.q = v('nombre'); location.hash = '#c/admin/accesos'; } catch (x) { alert('No se pudo guardar: ' + x.message); b.disabled = false; } };
   const notas = await db().leer('anotaciones'); main().querySelectorAll('[data-notas]').forEach(td => td.textContent = notas.filter(n => n.autor_id === td.dataset.notas).length);
 }
@@ -1004,7 +1010,7 @@ async function fichaAlumno(d, id) {
     ${clases.length ? `<div style="overflow-x:auto"><table class="horario-f"><thead><tr><th>Hora</th>${dias.map(x => `<th>${DIAS[x]}</th>`).join('')}</tr></thead><tbody>${horas.map(hh => `<tr><td style="white-space:nowrap;color:var(--gris)">${hh}</td>${dias.map(x => { const c = clases.filter(c => c.dia === x && c.ini + '–' + c.fin === hh); return `<td>${c.map(c => `<b>${esc(c.materia)}</b><span>${esc(c.prof)}${c.aula ? ' · ' + esc(c.aula) : ''}</span>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vacio" style="margin:0">Todavía no está en ningún grupo con horario.</p>'}
     <h3 style="margin:18px 0 8px">Mamá, papá o tutor</h3>
     <div class="lista">${tut.map(t => { const p = papas[t.padre_id] || {}; return `<div class="it"><div class="t"><b>${esc(p.nombre || 'Tutor')}</b><span>${esc(t.parentesco || 'Tutor')}${p.telefono ? ' · ' + esc(p.telefono) : ''}${p.correo ? ' · ' + esc(p.correo) : ''}</span></div></div>`; }).join('') || '<p class="vacio" style="margin:0">Sin tutor registrado.</p>'}</div>
-    <div class="ficha-acc">${(a.estado || 'activo') === 'activo'
+    <div class="ficha-acc"><button class="btn sec mini" id="fedit">Editar datos</button>${(a.estado || 'activo') === 'activo'
       ? (gs.length ? `<button class="btn sec mini" data-fa="mover">Cambiar de grupo</button><button class="btn sec mini" data-fa="baja" style="color:var(--mal)">Baja temporal</button><button class="btn sec mini" data-fa="transferencia" style="color:var(--mal)">Transferencia (baja definitiva)</button>` : `<button class="btn sec mini" data-fa="asignar">Asignar a un grupo</button>`)
       : `<form id="freing" class="fila" style="gap:8px;flex-wrap:wrap;width:100%"><select name="salon" required style="flex:1;min-width:180px"><option value="">Grupo al que regresa…</option></select><button class="btn mini" type="submit">${a.estado === 'baja' ? 'Reingreso' : 'Volver a inscribir'}</button></form>`}</div>`;
   // Las acciones abren el panel de Grupos (con el motivo, el aviso a la familia y el historial) o reinscriben aquí mismo.
@@ -1012,6 +1018,30 @@ async function fichaAlumno(d, id) {
   fondo.querySelectorAll('[data-fa]').forEach(b => b.onclick = () => { const t = b.dataset.fa; fondo.remove();
     Object.assign(estGrupos, {nivel: a.nivel, salon: t === 'asignar' ? null : salonK, accion: t === 'asignar' ? null : {id: a.id, tipo: t === 'mover' ? 'mover' : 'baja', sub: t}});
     if (location.hash === '#c/admin/grupos') vAdminGrupos(); else location.hash = '#c/admin/grupos'; });
+  fondo.querySelector('#fedit').onclick = () => {
+    const PAR = ['Mamá', 'Papá', 'Tutor', 'Tutora', 'Abuela', 'Abuelo', 'Tía', 'Tío'];
+    const campo = (et, n, v, t = 'text', extra = '') => `<label>${et}<input name="${n}" type="${t}" value="${esc(v || '')}" ${extra}></label>`;
+    fondo.querySelector('.hoja-papel').innerHTML = `<form id="fdat" style="display:flex;flex-direction:column;gap:12px">
+      <div class="fila"><h2 style="margin:0">Editar datos</h2><button class="btn sec mini" type="button" id="fcerrar">Cancelar</button></div>
+      <h3 style="margin:4px 0 0">Alumno</h3>
+      <div class="form">${campo('Nombre completo', 'a_nombre', a.nombre, 'text', 'required')}${campo('CURP', 'a_curp', a.curp, 'text', 'maxlength="18" style="text-transform:uppercase"')}</div>
+      <div class="form">${campo('Fecha de nacimiento', 'a_nac', a.fecha_nacimiento, 'date')}${campo('Grado', 'a_grado', a.grado)}</div>
+      <div class="form">${campo('Correo', 'a_correo', a.correo, 'email')}${campo('Teléfono', 'a_tel', a.telefono)}</div>
+      ${tut.map((t, i) => { const p = papas[t.padre_id] || {}; return `<h3 style="margin:8px 0 0">${esc(t.parentesco || 'Tutor')}</h3>
+        <div class="form">${campo('Nombre', 't_nombre_' + i, p.nombre, 'text', 'required')}<label>Parentesco<select name="t_par_${i}">${PAR.map(x => `<option ${x === t.parentesco ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+        <div class="form">${campo('Correo (con este se confirma quién pide restablecer la contraseña)', 't_correo_' + i, p.correo, 'email')}${campo('Teléfono', 't_tel_' + i, p.telefono)}</div>`; }).join('')}
+      <button class="btn" type="submit">Guardar cambios</button></form>`;
+    const f = fondo.querySelector('#fdat'), v = n => f.elements[n].value.trim();
+    f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true;
+      try {
+        await db().actualizar('personas', {nombre: v('a_nombre'), curp: v('a_curp').toUpperCase() || null, fecha_nacimiento: v('a_nac') || null, grado: v('a_grado') || null, correo: v('a_correo').toLowerCase() || null, telefono: v('a_tel') || null}, {id: a.id});
+        for (const [i, t] of tut.entries()) {
+          await db().actualizar('personas', {nombre: v('t_nombre_' + i), correo: v('t_correo_' + i).toLowerCase() || null, telefono: v('t_tel_' + i) || null}, {id: t.padre_id});
+          if (v('t_par_' + i) !== t.parentesco) await db().actualizar('tutores', {parentesco: v('t_par_' + i)}, {padre_id: t.padre_id, alumno_id: a.id});
+        }
+        fondo.remove(); await vAdminAlumnos(); fichaAlumno(await datosAdmin(), a.id);
+      } catch (x) { alert('No se pudo guardar: ' + x.message); b.disabled = false; } };
+  };
   const fr = fondo.querySelector('#freing');
   if (fr) { const dg = await datosGrupos(), sals = Object.values(dg.salones).filter(x => x.nivel === a.nivel).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es', {numeric: true}));
     fr.elements.salon.innerHTML += sals.map(x => `<option value="${esc(x.k)}">${esc(x.nombre)} (${x.alumnos.size})</option>`).join('');
@@ -1046,7 +1076,7 @@ async function vAdminPersonal() {
       ${puedeMan(p) ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${p.estado === 'activo' ? (p.auth_id ? `<button class="btn sec mini" data-prest="${p.id}">Restablecer contraseña</button>` : `<button class="btn sec mini" data-pacc="${p.id}">Crear acceso</button>`) + `<button class="btn sec mini" data-pbaja="${p.id}">Dar de baja</button>` : `<button class="btn sec mini" data-palta="${p.id}">Reactivar</button>`}</div>` : ''}
       ${estPersonal.abierto === p.id ? `<form data-prestf="${p.id}" class="fila" style="gap:8px;margin-top:8px;flex-wrap:wrap"><input name="correo" type="email" required placeholder="Correo registrado de ${esc(p.nombre.split(' ')[0])}" style="flex:1;min-width:200px"><button class="btn" style="padding:9px 14px;font-size:13px">Restablecer</button></form>` : ''}
      </div>`).join('')}</div></section>
-   ${log.length ? `<section class="tarjeta"><h2>Movimientos del personal</h2><div class="lista">${log.map(l => `<div class="it" style="padding:7px 0"><span class="chip" style="white-space:nowrap">${{creado: 'Acceso creado', restablecido: 'Restablecida', cambiada: 'Cambió su contraseña', llave: 'Entró con QR', permiso: 'Permiso', baja: 'Alta / baja'}[l.accion] || l.accion}</span><div class="t"><b>${esc(P[l.persona_id]?.nombre || 'Persona')}</b><span>${l.detalle ? esc(l.detalle) + ' · ' : ''}${l.hecho_por && l.hecho_por !== l.persona_id ? 'por ' + esc(P[l.hecho_por]?.nombre || 'personal') + ' · ' : ''}${hora(l.fecha)}</span></div></div>`).join('')}</div></section>` : ''}`;
+   ${log.length ? `<section class="tarjeta"><h2>Movimientos del personal</h2><div class="lista">${log.map(l => `<div class="it" style="padding:7px 0"><span class="chip" style="white-space:nowrap">${{creado: 'Acceso creado', restablecido: 'Restablecida', cambiada: 'Cambió su contraseña', llave: 'Entró con QR', permiso: 'Permiso', baja: 'Alta / baja', correo: 'Cambio de correo'}[l.accion] || l.accion}</span><div class="t"><b>${esc(P[l.persona_id]?.nombre || 'Persona')}</b><span>${l.detalle ? esc(l.detalle) + ' · ' : ''}${l.hecho_por && l.hecho_por !== l.persona_id ? 'por ' + esc(P[l.hecho_por]?.nombre || 'personal') + ' · ' : ''}${hora(l.fecha)}</span></div></div>`).join('')}</div></section>` : ''}`;
   const hoja = (p, r, titulo) => hojaAccesos([{nombre: p.nombre, que: cargoTxt(p.cargo), usuario: r.usuario, contrasena: r.contrasena, llave: r.llave}], titulo, p.correo ? [p.correo] : []);
   main().querySelector('#prn')?.addEventListener('click', () => main().querySelector('#prf').classList.toggle('oculto'));
   main().querySelector('#prf').onsubmit = async e => { e.preventDefault(); const f = e.target, v = n => f.elements[n].value.trim(), b = f.querySelector('button'); b.disabled = true;
@@ -1089,7 +1119,7 @@ async function vAdminAccesos() {
         ${f.hijos.map(h => filaP(h, `Alumno · ${NIVELES[h.nivel] || ''} · ${salon(h)}`)).join('')}${f.papas.map(p => filaP(p, `${parentesco(p, f.hijos.find(h => tutores.some(t => t.padre_id === p.id && t.alumno_id === h.id)) || f.hijos[0])} de ${f.hijos.filter(h => tutores.some(t => t.padre_id === p.id && t.alumno_id === h.id)).map(h => h.nombre.split(' ')[0]).join(' y ')}`)).join('')}</div>`; }).join('') || '<div class="vacio">Sin resultados.</div>'}
     ${fams.length > 40 ? `<span style="font-size:13px;color:var(--gris)">Se muestran 40 de ${fams.length}. Busca para encontrar a una familia.</span>` : ''}</div></section>
    <section class="tarjeta"><h2>Profesores</h2><div class="lista">${profes.map(p => `<div class="familia"><div class="fila" style="flex-wrap:wrap;gap:8px">${filaP(p, 'Profesor · ' + (p.grado || ''))}${p.auth_id ? '' : `<button class="btn" data-hojap="${p.id}" style="padding:8px 12px;font-size:13px">Crear acceso e imprimir</button>`}</div></div>`).join('') || '<div class="vacio">Sin resultados.</div>'}</div></section>
-   <section class="tarjeta"><h2>Registro de accesos</h2><div class="lista">${log.map(l => `<div class="it" style="padding:7px 0"><span class="chip ${l.accion === 'restablecido' ? 'aviso' : l.accion === 'cambiada' ? 'ok' : ''}" style="white-space:nowrap">${{creado: 'Acceso creado', restablecido: 'Restablecida', cambiada: 'La cambió su dueño', llave: 'Entró con QR'}[l.accion]}</span><div class="t"><b>${esc(P[l.persona_id]?.nombre || 'Persona')}</b><span>${l.hecho_por && l.hecho_por !== l.persona_id ? 'por ' + esc(P[l.hecho_por]?.nombre || 'control escolar') + ' · ' : ''}${l.detalle ? esc(l.detalle) + ' · ' : ''}${hora(l.fecha)}</span></div></div>`).join('') || '<div class="vacio">Sin movimientos.</div>'}</div></section>`;
+   <section class="tarjeta"><h2>Registro de accesos</h2><div class="lista">${log.map(l => `<div class="it" style="padding:7px 0"><span class="chip ${l.accion === 'restablecido' ? 'aviso' : l.accion === 'cambiada' ? 'ok' : ''}" style="white-space:nowrap">${{creado: 'Acceso creado', restablecido: 'Restablecida', cambiada: 'La cambió su dueño', llave: 'Entró con QR', correo: 'Cambio de correo'}[l.accion]}</span><div class="t"><b>${esc(P[l.persona_id]?.nombre || 'Persona')}</b><span>${l.hecho_por && l.hecho_por !== l.persona_id ? 'por ' + esc(P[l.hecho_por]?.nombre || 'control escolar') + ' · ' : ''}${l.detalle ? esc(l.detalle) + ' · ' : ''}${hora(l.fecha)}</span></div></div>`).join('') || '<div class="vacio">Sin movimientos.</div>'}</div></section>`;
   const q2 = main().querySelector('#acq'); q2.oninput = () => { clearTimeout(q2._t); q2._t = setTimeout(async () => { st.q = q2.value; const p = q2.selectionStart; await vAdminAccesos(); const q3 = main().querySelector('#acq'); q3.focus(); q3.setSelectionRange(p, p); }, 250); };
   const crearYHoja = async (lista, titulo) => {
     const items = [];

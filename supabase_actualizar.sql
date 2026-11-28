@@ -1,7 +1,7 @@
 -- =====================================================================
 -- miescuela.com · ACTUALIZAR una base que YA tiene datos (no borra nada)
 -- Agrega: código QR de acceso, cuentas de personal con el interruptor
--- «ver datos», CURP y plantillas de boleta. Pégalo completo en Supabase → SQL Editor → Run.
+-- «ver datos», CURP, plantillas de boleta y registro de cambios de correo. Pégalo completo en Supabase → SQL Editor → Run.
 -- Se puede correr más de una vez.
 -- =====================================================================
 create extension if not exists pgcrypto with schema extensions;
@@ -11,7 +11,7 @@ alter table public.personas add column if not exists cargo text;
 alter table public.personas add column if not exists ver_datos boolean not null default false;
 alter table public.personas add column if not exists curp text;
 alter table public.accesos_log drop constraint if exists accesos_log_accion_check;
-alter table public.accesos_log add constraint accesos_log_accion_check check (accion in ('creado','restablecido','cambiada','llave','permiso','baja'));
+alter table public.accesos_log add constraint accesos_log_accion_check check (accion in ('creado','restablecido','cambiada','llave','permiso','baja','correo'));
 
 -- Llaves de acceso (código QR): de un solo uso, vencen en 30 días. Solo se guarda su huella, nunca la llave.
 create table if not exists public.llaves (
@@ -165,6 +165,18 @@ begin
   if p.auth_id is not null then update auth.users set banned_until = case when p_activo then null else 'infinity'::timestamptz end where id = p.auth_id; end if;
   insert into public.accesos_log (persona_id, accion, hecho_por, detalle) values (p.id, 'baja', public.mi_persona(), case when p_activo then 'Cuenta reactivada (sin permiso de ver datos)' else 'Cuenta dada de baja: ya no puede entrar' end);
 end $$;
+
+-- Si control escolar cambia el correo de alguien (el que sirve para restablecer la contraseña), queda en su registro y el dueño lo ve.
+create or replace function public.registra_cambio_correo() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.mi_persona() is not null and coalesce(lower(trim(old.correo)), '') <> coalesce(lower(trim(new.correo)), '') then   -- cambios hechos desde la página (no los del SQL Editor)
+    insert into public.accesos_log (persona_id, accion, hecho_por, detalle) values (new.id, 'correo', public.mi_persona(),
+      'Correo de contacto: ' || coalesce(regexp_replace(lower(trim(old.correo)), '^(.).*(@.*)$', '\1•••\2'), '(vacío)') || ' → ' || coalesce(regexp_replace(lower(trim(new.correo)), '^(.).*(@.*)$', '\1•••\2'), '(vacío)'));
+  end if;
+  return new;
+end $$;
+drop trigger if exists cambio_correo on public.personas;
+create trigger cambio_correo after update of correo on public.personas for each row execute function public.registra_cambio_correo();
 
 -- Las cuentas de personal solo se crean o cambian con las funciones de arriba
 drop policy if exists "admin da de alta personas" on public.personas;

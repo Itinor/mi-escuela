@@ -239,7 +239,7 @@ create table public.plantillas_boleta (
 create table public.accesos_log (
   id         bigint generated always as identity primary key,
   persona_id uuid not null references public.personas(id) on delete cascade,
-  accion     text not null check (accion in ('creado','restablecido','cambiada','llave','permiso','baja')),
+  accion     text not null check (accion in ('creado','restablecido','cambiada','llave','permiso','baja','correo')),
   hecho_por  uuid references public.personas(id) on delete set null,
   detalle    text,
   fecha      timestamptz not null default now()
@@ -522,6 +522,18 @@ create or replace function public.contrasena_cambiada() returns void language sq
   update public.personas set debe_cambiar = false where auth_id = auth.uid();
   update public.llaves set usada_en = now() where usada_en is null and persona_id = (select id from public.personas where auth_id = auth.uid());   -- su código QR deja de servir
   insert into public.accesos_log (persona_id, accion, hecho_por) select id, 'cambiada', id from public.personas where auth_id = auth.uid(); $$;
+
+-- Si control escolar cambia el correo de alguien (el que sirve para restablecer la contraseña), queda en su registro y el dueño lo ve.
+create or replace function public.registra_cambio_correo() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.mi_persona() is not null and coalesce(lower(trim(old.correo)), '') <> coalesce(lower(trim(new.correo)), '') then   -- cambios hechos desde la página (no los del SQL Editor)
+    insert into public.accesos_log (persona_id, accion, hecho_por, detalle) values (new.id, 'correo', public.mi_persona(),
+      'Correo de contacto: ' || coalesce(regexp_replace(lower(trim(old.correo)), '^(.).*(@.*)$', '\1•••\2'), '(vacío)') || ' → ' || coalesce(regexp_replace(lower(trim(new.correo)), '^(.).*(@.*)$', '\1•••\2'), '(vacío)'));
+  end if;
+  return new;
+end $$;
+drop trigger if exists cambio_correo on public.personas;
+create trigger cambio_correo after update of correo on public.personas for each row execute function public.registra_cambio_correo();
 
 -- ---------- Personal de la escuela ----------
 -- La cuenta inicial es de mantenimiento. Desde ella se crea la dirección; la dirección crea al resto del personal.

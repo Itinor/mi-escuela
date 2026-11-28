@@ -679,7 +679,7 @@ function pantallaContrasena(yo, obligatoria) {
     catch (x) { f.querySelector('#pcmsg').textContent = 'No se pudo guardar: ' + (/same|different/i.test(x.message) ? 'debe ser distinta de la anterior.' : x.message); btn.disabled = false; } };
   // Transparencia: la persona ve quién creó o restableció su acceso
   L('accesos_log', {persona_id: yo.id}, {orden: 'fecha', desc: true, limite: 5}).then(l => { if (!l.length) return;
-    f.querySelector('#pclog').innerHTML = `<div style="border-top:1px solid var(--linea);padding-top:10px;font-size:12.5px;color:var(--gris)"><b style="color:var(--tinta)">Movimientos de tu acceso</b>${l.map(x => `<div>${{creado: 'Acceso creado por la escuela', restablecido: 'Contraseña restablecida por control escolar', cambiada: 'Cambiaste tu contraseña', llave: 'Entraste con tu código QR'}[x.accion]} · ${hora(x.fecha)}</div>`).join('')}</div>`; }).catch(() => {});
+    f.querySelector('#pclog').innerHTML = `<div style="border-top:1px solid var(--linea);padding-top:10px;font-size:12.5px;color:var(--gris)"><b style="color:var(--tinta)">Movimientos de tu acceso</b>${l.map(x => `<div>${{creado: 'Acceso creado por la escuela', restablecido: 'Contraseña restablecida por control escolar', cambiada: 'Cambiaste tu contraseña', llave: 'Entraste con tu código QR', correo: 'Control escolar cambió tu correo de contacto'}[x.accion]} · ${hora(x.fecha)}</div>`).join('')}</div>`; }).catch(() => {});
 }
 window.pantallaContrasena = pantallaContrasena;
 function pantallaCarga(yo) {

@@ -720,7 +720,7 @@ const V={
  faltas(){
   const tot=actual.materias.reduce((a,m)=>a+faltasDe(m[0]),0);
   return `<section class="tarjeta"><div class="fila"><h2>${actual.ciclo}</h2>${tot?`<span class="chip aviso">${tot} falta${tot>1?'s':''}</span>`:`<span class="chip ok">${ic('check','style="width:14px;height:14px"')} Sin faltas</span>`}</div>
-  <span style="font-size:13px;color:var(--gris)">Se actualiza en cuanto tu profesor pasa lista en la plataforma.</span>
+  
   <table><thead><tr><th>Materia</th><th class="num">Retardos</th><th class="num">Ordinario</th><th class="num ocultar-movil">Recuperación</th><th class="num">Total</th></tr></thead><tbody>
   ${actual.materias.map(m=>{const f=faltasDe(m[0]);return `<tr><td>${m[1]}<br><span style="font-size:12px;color:var(--gris)">${m[0]}</span></td><td class="num">${retardosDe(m[0])}</td><td class="num">${f}</td><td class="num ocultar-movil">0</td><td class="num"><b style="color:${f?'var(--aviso)':''}">${f}</b></td></tr>`}).join('')}
   </tbody></table></section>`;
@@ -767,7 +767,7 @@ const V={
   <div class="lista">${ESTADOS.map(([f,c,e,g])=>`<div class="it"><div class="t"><b>${g} semestre · ${c}</b><span>${f} · ${ALUMNO.tipo} · ${ALUMNO.turno}</span></div><span class="chip ${e==='Activo'?'ok':''}">${e}</span></div>`).join('')}</div></section>`;
  },
  fiscales(){
-  return `<section class="tarjeta" id="fiscales"><h2>Datos para facturar</h2><span style="font-size:14px;color:var(--gris)">Se piden al pagar la colegiatura. Llénalos una vez y la factura de cada pago se genera sola.</span>
+  return `<section class="tarjeta" id="fiscales"><h2>Datos para facturar</h2>
   <div class="form"><label>Nombre o razón social<input></label><label>RFC<input style="text-transform:uppercase"></label><label>Tipo de persona<select><option>Selecciona…</option><option>Física</option><option>Moral</option></select></label><label>Régimen fiscal<select><option>Selecciona…</option></select></label><label>Uso de CFDI<select><option>Selecciona…</option></select></label><label>Código postal<input inputmode="numeric"></label></div>
   <button class="btn" onclick="alert('Prototipo: datos guardados.')">Guardar</button></section>`;
  },
@@ -833,7 +833,7 @@ function pintarTareas(f){
 let chatSel=null;
 function pintarMensajes(){
  const mats=bloqueActual().clases.map(c=>c[3]).filter((x,i,a)=>a.indexOf(x)===i);
- document.getElementById('cc').innerHTML=`<h2>Tus profesores</h2><span style="font-size:13px;color:var(--gris)">Escríbeles directo, sin pedir números ni correos.</span>
+ document.getElementById('cc').innerHTML=`<h2>Tus profesores</h2>
   <div class="lista">${mats.map(cl=>{const m=MENSAJES[cl]||[],u=m.at(-1);return `<div class="it ${cl===chatSel?'activo':''}" data-cl="${cl}"><span class="avatar" style="width:40px;height:40px;font-size:12px">${profDe(cl).split(' ').slice(1).map(x=>x[0]).join('').slice(0,2)}</span><div class="t"><b>${profDe(cl)}</b><span>${nomMat(cl)}${u?' · '+esc(previaMsg(u[1],u[4])).slice(0,34)+(previaMsg(u[1],u[4]).length>34?'…':''):''}</span></div></div>`}).join('')}</div>`;
  const ch=document.getElementById('ch');ch.classList.toggle('abierto',!!chatSel);
  const cv=document.getElementById('cv');
@@ -952,7 +952,7 @@ function profHorarioHTML(){
  g+=bloques.map(b=>`<a class="cl grupo-cl" data-g="${b.x.id}" href="#prof-g/${b.x.id}/lista" style="grid-column:${dias.indexOf(b.dia)+2};grid-row:${fila(min(b.i))}/${fila(min(b.f))};color:inherit"><b>${nomGrupo(b.x.id)}</b><span>${nomMat(b.x.cl)}</span><span>${b.i}–${b.f} · ${b.x.aula}</span><span>${ALUMNOS_G[b.x.id].length} alumnos</span></a>`).join('');
  const prox=proximoSabado();
  const movil=dias.filter(d=>usados.includes(d)).map(d=>`<div style="font-size:12px;font-weight:700;color:var(--gris);margin:10px 0 2px">${DIAS[d]}</div>`+bloques.filter(b=>b.dia===d).sort((a,b)=>min(a.i)-min(b.i)).map(b=>`<a class="b grupo-cl" data-g="${b.x.id}" href="#prof-g/${b.x.id}/lista" style="color:inherit"><div class="h">${b.i}<span>a ${b.f}</span></div><div class="c"><b>${nomGrupo(b.x.id)} · ${nomMat(b.x.cl)}</b><span>${b.x.aula} · ${ALUMNOS_G[b.x.id].length} alumnos</span></div></a>`).join('')).join('');
- return `<section class="tarjeta"><div class="fila"><div><h2>Mi semana</h2><span style="font-size:13px;color:var(--gris)">Toca un grupo para abrirlo. Con clic derecho (o dejando presionado en el celular) vas directo a lista, tareas, mensajes o calificaciones.</span></div>${prox?`<span class="chip">Próxima clase: ${diaTxt(prox).toLowerCase()} ${fCorta(prox)}</span>`:''}</div>
+ return `<section class="tarjeta"><div class="fila"><div><h2>Mi semana</h2></div>${prox?`<span class="chip">Próxima clase: ${diaTxt(prox).toLowerCase()} ${fCorta(prox)}</span>`:''}</div>
   <div class="semana solo-escritorio" style="grid-template-columns:52px repeat(${dias.length},1fr);grid-template-rows:auto repeat(${filas},30px)">${g}</div>
   <div class="solo-movil"><div class="hor">${movil}</div></div></section>
   ${profGruposHTML(true)}`;
@@ -993,7 +993,7 @@ function pintarListaG(g,fecha){
   <div class="lista">${A.map(([m,nom])=>{const p=pct(m);return `<div class="it"><span class="avatar" style="width:36px;height:36px;font-size:12px;color:#fff;background:${m===ALUMNO.matricula?'var(--marca)':'#8C7FA0'}">${inic(nom)}</span><div class="t"><b>${nom}</b><span>Asistencia ${p==null?'—':p+' %'}${per[m]?' · retardo perdonado':''}${reg[m]==='R'?` · <a href="#" data-perdonar="${m}" style="font-weight:600">Perdonar retardo</a>`:''}</span></div>
    <div class="seg" data-m="${m}">${['P','R','F'].map(k=>`<button data-k="${k}" class="${k} ${reg[m]===k?'on':''}" title="${{P:'Presente',R:'Retardo',F:'Falta'}[k]}">${k}</button>`).join('')}</div></div>`}).join('')}</div>
   <button class="btn" id="lguardar">Guardar lista</button>
-  <span style="font-size:12px;color:var(--gris);text-align:center">P = presente · R = retardo · F = falta. Cada alumno ve su asistencia al momento en su sección de Faltas.</span>`;
+  `;
  }
  gp.innerHTML=`<section class="tarjeta"><div class="fila"><h2>Pase de lista · ${diaTxt(fecha).toLowerCase()} ${fCorta(fecha)}</h2><span class="chip">${etiquetaPeriodo(g,fecha)}</span></div>
   <div class="fechas" id="lfs">${chips}</div>
@@ -1061,7 +1061,7 @@ async function abrirEntregaG(g,t,m){
   <div class="rapidas">${[100,95,90,80,70,60].map(v=>`<button data-v="${v}" class="${e.calif===v?'on':''}">${v}</button>`).join('')}</div>
   <label>Comentario para el alumno (opcional)<textarea id="vcom" placeholder="Ej. Buen trabajo, revisa las citas.">${esc(e.coment||'')}</textarea></label>
   <button class="btn" id="vguardar">Guardar calificación</button>
-  <span style="font-size:12px;color:var(--gris)">El alumno la ve al instante. No necesitas descargar el archivo.</span>`;
+  `;
  VISOR.abrir({nombre:e.archivo||'Entregada en el salón',url:e.url,blob:e.blob,panel});
  const vp=document.getElementById('vp');
  vp.onclick=ev=>{const r=ev.target.closest('.rapidas button');if(r){vp.querySelector('#vcal').value=r.dataset.v;vp.querySelectorAll('.rapidas button').forEach(x=>x.classList.toggle('on',x===r))}
@@ -1104,7 +1104,7 @@ function editorHTML(g,st){
   <b>¿Cómo divides el semestre?</b>
   <div class="seg" id="ek" style="flex-wrap:wrap">${[0,1,2,3,4,5].map(n=>`<button data-k="${n}" class="${k===n?'on P':''}">${n===0?'Sin periodos':n}</button>`).join('')}</div>
   ${k?`<div class="rapidas" id="eetq"><span style="font-size:13px;color:var(--gris);align-self:center">Se llaman:</span>${['Parcial','Bloque','Bimestre','Trimestre'].map(t=>`<button data-etq="${t}" class="${etq(B)===t?'on':''}">${t}${t==='Bloque'?' (primaria)':t==='Trimestre'?' (secundaria)':''}</button>`).join('')}</div>`:''}
-  <span style="font-size:12px;color:var(--gris)">${k?`El semestre se divide en ${k} ${(k>1?etqPl(B):etq(B)).toLowerCase()}. Con 3 se usan las fechas del calendario escolar; si no, se reparte el semestre en partes iguales.`:'Se califica todo el semestre de una vez.'}</span>
+  
   <b>Rubros ${k?'de cada '+etq(B).toLowerCase():'de todo el semestre'}</b>
   <div id="erubros">${B.comps.map((c,i)=>`<div class="rubro" data-i="${i}"><input class="rn" value="${esc(c.nombre)}" placeholder="Nombre (ej. Participación)" aria-label="Nombre del rubro"><select class="rf" aria-label="De dónde sale la calificación">${fu.map(f=>`<option value="${f}" ${c.fuente===f?'selected':''}>${FUENTES[f]}</option>`).join('')}</select><span class="rp"><input class="rpct" type="number" min="0" max="100" value="${c.pct}" aria-label="Porcentaje">%</span><button type="button" class="rx" aria-label="Quitar rubro">${ic('cerrar')}</button></div>`).join('')}</div>
   <div class="fila"><button type="button" class="btn sec" id="emas" style="padding:8px 14px;font-size:13px">+ Agregar rubro</button><b id="esuma"></b></div>
@@ -1114,7 +1114,7 @@ function editorHTML(g,st){
   <b>¿A qué grupos se aplica?</b>
   <input id="ebusca" placeholder="Buscar grupo (ej. A2 o Penal)" value="${esc(st.buscaG||'')}">
   <div class="rapidas" id="egrupos">${gs.map(x=>`<button data-g="${x.id}" class="${st.sel.includes(x.id)?'on':''}">${x.id} · ${nomMat(x.cl)}</button>`).join('')||'<span style="font-size:13px;color:var(--gris)">Ningún grupo coincide.</span>'}<button data-todos="1" class="${st.sel.length===GRUPOS_PROF.length?'on':''}">Todos mis grupos</button></div>
-  <span style="font-size:12px;color:var(--gris)">Puedes cambiarla cuando quieras, incluso al final del semestre: las calificaciones se recalculan solas y queda registro del cambio.</span>
+  
   <span id="eerror" style="font-size:13px;color:var(--mal)"></span>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eaplicar">Aplicar a ${st.sel.length} grupo${st.sel.length!==1?'s':''}</button>${PONDER[g]?'<button class="btn sec" id="edir">Volver a la de dirección</button>':''}</div>
  </div>`;
@@ -1154,7 +1154,7 @@ function pintarCalifG(g){
    <section class="tarjeta dato"><small>Promedio del grupo</small><b>${num(promG,1)}</b><span>${vals.length} de ${A.length} con calificación</span></section>
    <section class="tarjeta dato"><small>Mejor promedio</small><b>${mejor?num(valor(mejor),1):'—'}</b><span>${mejor?mejor.nom:'Aún sin datos'}</span></section>
    <section class="tarjeta dato"><small>Aprobados (${CAL.minima} o más)</small><b>${vals.filter(v=>v>=CAL.minima).length}/${vals.length}</b><span>${vals.filter(v=>v<70).length} en riesgo (menos de 70)</span></section>
-  </div>${st.vista==='sem'?`<span style="font-size:13px;color:var(--gris)">${k?`El semestre es el promedio de los ${etqPl(E).toLowerCase()} cerrados${E.final?` y el examen final (${E.final} %) se aplica el ${EXAMEN_FINAL}`:''}. En gris: lo que llevan al momento.`:'En gris: lo que llevan al momento con lo ya calificado.'}</span>`:''}
+  </div>${st.vista==='sem'?``:''}
   <section class="tarjeta"><div class="fila" style="flex-wrap:wrap"><input id="cbusca" placeholder="Buscar alumno o matrícula" value="${esc(st.busca)}" style="flex:1;min-width:180px"><div class="tabs" id="cord">${[['prom','Mejor promedio'],['riesgo','En riesgo primero'],['nombre','Nombre']].map(([o,t])=>`<button data-o="${o}" class="suave ${st.orden===o?'activo':''}">${t}</button>`).join('')}</div></div>
    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Alumno</th>${cab}</tr></thead><tbody>${ver.map(f=>`<tr data-al="${f.m}" style="cursor:pointer"><td style="color:var(--gris)">${rank.indexOf(f.m)+1||'—'}</td><td>${f.nom}<br><span style="font-size:12px;color:var(--gris)">${REAL?.usuarios?.[f.m]??f.m} · ver desglose</span></td>${cuerpo(f)}</tr>`).join('')||`<tr><td colspan="9" class="vacio">Nadie coincide con “${esc(st.busca)}”.</td></tr>`}</tbody></table></div></section>`;
  sumaRubros(gp,st);
@@ -1323,13 +1323,13 @@ function vistaPadres(){
  </div>
  <section class="tarjeta"><div class="fila"><h2>Asistencia de esta semana</h2><span class="chip">Entrada ${HIJA.entrada}</span></div>
   <div class="semana-asis" id="sasis">${LLEGADAS.map((d,i)=>{const tarde=d.hora&&min(d.hora)>min(HIJA.entrada)+5,est=d.hora===undefined?'fut':d.hora===null?'mal':tarde?'aviso':'ok',nl=Object.values(CLASES_DIA[i]||{}).filter(x=>/llamado/i.test(x[1])).length;return `<button type="button" data-dia="${i}" class="${est} ${diaSel===i?'sel':''}" title="${d.dia}: ${resumenDia(i)}"><b>${d.dia.slice(0,3)}</b><span>${d.hora===undefined?'—':d.hora===null?'Faltó':d.hora}</span><small>${est==='ok'?'A tiempo':est==='aviso'?'Retardo':est==='mal'?'Falta':''}</small>${nl?'<em class="punto" style="position:absolute;top:6px;right:6px;min-width:16px;height:16px;font-size:10px;padding:0 4px">!</em>':''}</button>`}).join('')}</div>
-  <span style="font-size:12px;color:var(--gris)">Toca un día para ver clase por clase si entró, si llegó tarde o si hubo un llamado de atención.</span>
+  
   <div id="ddia">${diaSel!=null?`<div class="fila" style="margin-top:4px"><h2 style="font-size:15px">${LLEGADAS[diaSel].dia} ${fCorta(LLEGADAS[diaSel].f)}</h2><button class="btn sec" id="dcerrar2" style="padding:6px 10px;font-size:12px">Cerrar</button></div>${detalleDia(diaSel)}`:''}</div></section>
  <div class="rejilla">
   <section class="tarjeta"><div class="fila"><h2>Próximos eventos</h2></div><div class="lista">${EVENTOS_B.map(([f,t,s])=>`<div class="it"><span class="chip" style="padding:6px 8px;min-width:54px;justify-content:center">${fCorta(f)}</span><div class="t"><b>${t}</b><span>${s}</span></div></div>`).join('')}</div></section>
   <section class="tarjeta"><div class="fila"><h2>Avisarme por notificación</h2></div>
    ${[['llegada','Cuando llegue a la escuela'],['falta','Si no llega antes de las 7:30'],['tareas','Si no entrega una tarea'],['calif','Cuando tenga una calificación nueva'],['avisos','Avisos de la escuela']].map(([k,t])=>`<label class="interruptor"><span>${t}</span><input type="checkbox" data-notif="${k}" ${NOTIF_B[k]?'checked':''}><i></i></label>`).join('')}
-   <span style="font-size:12px;color:var(--gris)">Llegan a tu celular desde la plataforma. Sin grupos de WhatsApp.</span></section>
+   </section>
  </div>
  <p class="aviso-proto">Vista de demostración para padres · alumna y familia ficticias</p>`;
 }
@@ -1412,8 +1412,8 @@ document.addEventListener('scroll',e=>{const el=e.target===document?document.doc
 const arranque=()=>window.arrancar?arrancar():pintar();
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',arranque);else arranque();
 </script>
-<script src="config.js?v=20261127a"></script>
-<script src="conectado.js?v=20261127a"></script>
-<script src="real.js?v=20261127a"></script>
+<script src="config.js?v=20261128a"></script>
+<script src="conectado.js?v=20261128a"></script>
+<script src="real.js?v=20261128a"></script>
 </body>
 </html>

@@ -22,6 +22,12 @@ Prototipo de rediseño de un portal escolar. Escuela, personas y datos ficticios
 | `prof.kinder`, `prof.primaria`, `prof.secundaria`, `prof.bachillerato`, `prof.universidad` | Un profesor por nivel |
 | `admin` | Control escolar |
 
+## Empezar desde cero
+
+`supabase_desde_cero.sql` crea la misma base (tablas, permisos y funciones) **sin datos de prueba**: solo una cuenta de control escolar con matrícula `admin`. Al correrlo en el SQL Editor, el resultado muestra su contraseña temporal (solo esa vez); al entrar, la página pide crear una propia. Desde ahí se dan de alta profesores, grupos, alumnos y familias, se crean los cobros y se imprimen los accesos. Ojo: borra todo lo que haya en la base.
+
+`supabase.sql` sigue creando la base con los datos de prueba (Pedro Páramo en cada etapa).
+
 ## Quién ve qué
 
 Con cuenta se usan las mismas pantallas completas de la demostración, con los datos de la base y ajustadas al nivel.

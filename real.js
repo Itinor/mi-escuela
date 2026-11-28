@@ -203,7 +203,7 @@ function hijosReal() {
       <div style="display:flex;gap:6px;flex-wrap:wrap">${deb ? `<span class="chip mal">Debe ${pesos(deb)}</span>` : '<span class="chip ok">Colegiatura al corriente</span>'}${act ? '<span class="chip">Viendo ahora</span>' : ''}</div>
       <span style="font-size:13px;font-weight:600;color:var(--acento)">Ver su asistencia, tareas y calificaciones →</span></a>`; }).join('')}</div>
   ${total ? `<a class="tarjeta" href="#padres-pagos" style="border:2px solid var(--mal);color:inherit"><div class="fila"><div><span class="chip mal">Total pendiente de la familia</span><p style="margin:8px 0 0;font-size:22px;font-weight:700">${pesos(total)}</p></div><span class="btn" style="padding:8px 12px;font-size:13px">Ver colegiaturas</span></div></a>` : ''}
-  <span style="font-size:13px;color:var(--gris);text-align:center">Los avisos y mensajes dicen siempre de qué hijo se trata.</span>`;
+  `;
 }
 
 async function cargarProfesor(yo) {
@@ -324,7 +324,7 @@ V.inicio = () => {
   const pend = TAREAS.filter(t => t.estado === 'pendiente' && diasPara(t.entrega) >= 0).sort((a, b) => aFecha(a.entrega) - aFecha(b.entrega)), venc = TAREAS.filter(t => t.estado === 'pendiente' && diasPara(t.entrega) < 0);
   const px = proximaClase(), ad = REAL.verPagos ? adeudo() : null, pct2 = ALUMNO.creditos / ALUMNO.creditosTotales * 100;
   return `
-  <section class="hero portada" id="portada"><span class="formas" aria-hidden="true"><i></i><i></i><i></i></span><p>${nino ? '¡Hola' : 'Hola'},</p><h2>${esc(yo.nombre.split(' ')[0])}${nino ? '!' : ''}</h2><p>${uni ? `${ALUMNO.carrera} · ${ALUMNO.semestre}.º semestre · ${ALUMNO.turno}` : `${NIVELES[yo.nivel]} · ${esc(yo.grado || '')} · ${esc(REAL.grupos.find(g => !g.id.includes('-'))?.nombre || '')}`}</p><p style="font-size:12px;margin-top:6px">${uni ? 'Matrícula' : 'Usuario'} ${esc(ALUMNO.matricula)}</p></section>
+  <section class="hero portada" id="portada"><span class="formas" aria-hidden="true"><i></i><i></i><i></i></span><p>${nino ? '¡Hola' : 'Hola'},</p><h2>${esc(yo.nombre.split(' ')[0])}${nino ? '!' : ''}</h2><p>${uni ? `${ALUMNO.carrera} · ${ALUMNO.semestre}.º semestre · ${ALUMNO.turno}` : `${NIVELES[yo.nivel]} · ${esc(yo.grado || '')} · ${esc(REAL.grupos.find(g => !g.id.includes('-'))?.nombre || '')}`}</p><p style="font-size:12px;margin-top:6px">Matrícula ${esc(ALUMNO.matricula)}</p></section>
   ${avisosHTML()}
   ${examenesHTML()}
   <div class="rejilla">
@@ -346,7 +346,7 @@ V.calificaciones = () => {
   if (!REAL) return Vorig.calificaciones();
   const m = REAL.alumnoId, uni = REAL.persona.nivel === 'universidad', cerradasB1 = uni ? actual.materias.filter(x => !REAL.grupos.some(g => claveDe(g) === x[0])) : [];
   return `<section class="tarjeta"><div class="fila"><div><h2>${actual.ciclo}</h2><span style="font-size:13px;color:var(--gris)">${uni ? ALUMNO.semestre + '.º semestre · ordinario' : esc(REAL.persona.grado || '')}</span></div><div style="text-align:right"><small style="font-size:12px;color:var(--gris);font-weight:600">Promedio</small><div class="nota" style="font-size:26px">${fmt(promCiclo(actual) == null ? null : Math.round(promCiclo(actual) * 10) / 10)}</div></div></div>
-   <span style="font-size:13px;color:var(--gris)">Toca una materia para ver de dónde sale su calificación (tareas, asistencia, exámenes…). * = periodo en curso.</span>
+   
    <div class="lista">${REAL.grupos.map(g => filaCalif(g.id, m, true)).join('')}</div></section>
   ${cerradasB1.length ? `<section class="tarjeta"><h2>Bloque 1 · ya cerrado</h2><div class="lista">${cerradasB1.map(x => itemMateria(x, false)).join('')}</div></section>` : ''}`;
 };
@@ -354,9 +354,9 @@ V.mensajes = () => REAL ? '<div id="mc"></div><span id="cc" hidden></span>' : Vo
 V.perfil = () => {
   if (!REAL || REAL.persona.nivel === 'universidad') return Vorig.perfil();
   const yo = REAL.persona, c = (k, v) => `<div class="campo"><small>${k}</small>${esc(String(v ?? '—'))}</div>`;
-  return `<div class="rejilla"><section class="tarjeta"><div style="display:flex;gap:14px;align-items:center"><span class="avatar" style="width:56px;height:56px;font-size:18px">${ALUMNO.iniciales}</span><div><h2>${esc(yo.nombre)}</h2><span style="font-size:13px;color:var(--gris)">Usuario ${esc(yo.usuario || '')}</span></div></div>
+  return `<div class="rejilla"><section class="tarjeta"><div style="display:flex;gap:14px;align-items:center"><span class="avatar" style="width:56px;height:56px;font-size:18px">${ALUMNO.iniciales}</span><div><h2>${esc(yo.nombre)}</h2><span style="font-size:13px;color:var(--gris)">Matrícula ${esc(yo.usuario || '')}</span></div></div>
    ${c('Nivel', NIVELES[yo.nivel])}${c('Grado', yo.grado)}${c('Grupo', REAL.grupos.find(g => !g.id.includes('-'))?.nombre)}${c('Ciclo escolar', '2026-2027')}</section>
-   <section class="tarjeta"><h2>Datos personales</h2>${c('Fecha de nacimiento', yo.fecha_nacimiento ? dIso(yo.fecha_nacimiento) : null)}${c('Turno', 'Matutino')}<span style="font-size:13px;color:var(--gris)">Para cambiar tus datos o los de tus papás, acude a control escolar.</span></section></div>`;
+   <section class="tarjeta"><h2>Datos personales</h2>${c('Fecha de nacimiento', yo.fecha_nacimiento ? dIso(yo.fecha_nacimiento) : null)}${c('Turno', 'Matutino')}</section></div>`;
 };
 V.pagos = () => {
   if (!REAL) return Vorig.pagos();
@@ -369,7 +369,7 @@ V.pagos = () => {
   <section class="hero" style="background:linear-gradient(135deg,${ad.total ? '#B42318,#7A1710' : '#1F7A4D,#145536'})"><p>${ad.total ? 'Saldo vencido' : 'Saldo pendiente'}${padre ? ' · ' + esc(quien) : ''}</p><h2>${pesos(ad.total)}</h2><p>${ad.total ? `${ad.venc.length} pago${ad.venc.length > 1 ? 's' : ''} vencido${ad.venc.length > 1 ? 's' : ''} · págalo para evitar recargos` : ad.prox[0] ? `Al corriente · ${ad.prox[0].concepto} vence el ${dIso(ad.prox[0].vence)}` : 'Al corriente · sin pagos pendientes'}</p></section>
   <div class="rejilla">
    <section class="tarjeta"><h2>${padre ? 'Colegiaturas de ' + esc(quien) : 'Mis pagos del ciclo'}</h2><div class="lista">${P.map(fila).join('') || '<div class="vacio">Sin pagos registrados.</div>'}</div></section>
-   <section class="tarjeta"><h2>Cómo pagar</h2><span style="font-size:14px;color:var(--gris)">En línea con tarjeta, o con la referencia en el banco o en tiendas de conveniencia. El pago se refleja aquí al día siguiente.</span>
+   <section class="tarjeta"><h2>Cómo pagar</h2>
     <button class="btn" data-pagar="todo" ${ad.total ? '' : 'disabled style="opacity:.5"'}>Pagar ${ad.total ? pesos(ad.total) : ''} en línea</button>
     <div class="campo"><small>Referencia bancaria</small>${esc((REAL.alumnoId || '').slice(0, 8).toUpperCase())}-2026</div>
     <button class="btn sec" ${ad.total ? 'disabled style="opacity:.5" title="Disponible cuando estés al corriente"' : ''} onclick="alert('Prototipo: aquí se descargaría la carta de no adeudo.')">Carta de no adeudo</button></section>
@@ -396,7 +396,7 @@ V.calendario = () => {
   mesCal ??= new Date(hoy0().getFullYear(), hoy0().getMonth(), 1);
   const nivel = REAL.rol === 'padre' ? REAL.hijo.nivel : REAL.persona.nivel;
   return `<section class="tarjeta" id="calm">${mesHTML()}</section>
-  <section class="tarjeta"><h2>Lo que viene en el ciclo</h2><span style="font-size:13px;color:var(--gris)">Calendario de ${NIVELES[nivel]?.toLowerCase() || 'la escuela'}: días sin clases, exámenes, juntas y eventos. Lo publica control escolar.</span><div class="lista">${proximosEventos(30).map(eventoIt).join('') || '<div class="vacio">Sin eventos.</div>'}</div></section>`;
+  <section class="tarjeta"><h2>Lo que viene en el ciclo</h2><div class="lista">${proximosEventos(30).map(eventoIt).join('') || '<div class="vacio">Sin eventos.</div>'}</div></section>`;
 };
 
 // En primaria los niños no suben archivos: el maestro marca la entrega en el salón. Tampoco tienen mensajes (los tienen sus papás).
@@ -406,7 +406,7 @@ tarjetaTarea = t => {
   if (!REAL || REAL.rol !== 'alumno') return h;
   if (REAL.nivel === 'primaria') {
     h = h.replace(/<label class="btn"[\s\S]*?<\/label>/, '');
-    if (t.estado === 'pendiente') h = h.replace('<div class="acc">', '<span class="meta">Entrégala en tu salón; tu maestro la marca aquí.</span><div class="acc">');
+    if (t.estado === 'pendiente') h = h.replace('<div class="acc">', '<span class="meta">Se entrega en el salón</span><div class="acc">');
   }
   if (!REAL.chatDirecto) h = h.replace(/<a class="btn sec" href="#mensajes"[\s\S]*?<\/a>/, '');
   const cs = REAL.comentarios[t.id] || [], prof = REAL.profes[REAL.grupos.find(g => g.id === t.grupo)?.profesor_id];
@@ -434,11 +434,11 @@ async function avisosDeClase(cont) {
   if (!gs.some(g => g.id === grupoAvisos)) grupoAvisos = innerWidth > 820 ? (gs.find(g => msgs.some(m => m.grupo_id === g.id)) || gs[0])?.id : null;
   const g = gs.find(x => x.id === grupoAvisos), hilo = g ? msgs.filter(m => m.grupo_id === g.id) : [];
   const ult = id => { const m = msgs.filter(x => x.grupo_id === id).at(-1); return m ? esc(previaMsg(m.texto, m.adjunto_nombre ? {nombre: m.adjunto_nombre, blob: {type: m.adjunto_tipo || ''}} : null).slice(0, 34)) : 'Sin avisos'; };
-  cont.innerHTML = `<div class="chat ${g ? 'abierto' : ''}"><section class="tarjeta contactos"><h2>Avisos de mis clases</h2><span style="font-size:13px;color:var(--gris)">Lo que tus maestros le escriben a todo el grupo.</span>
+  cont.innerHTML = `<div class="chat ${g ? 'abierto' : ''}"><section class="tarjeta contactos"><h2>Avisos de mis clases</h2>
     <div class="lista">${gs.map(x => `<div class="it ${x.id === grupoAvisos ? 'activo' : ''}" data-ga="${x.id}"><span class="avatar" style="width:40px;height:40px;font-size:12px">${iniciales(REAL.profes[x.profesor_id]?.nombre || '?')}</span><div class="t"><b>${esc(MAT[claveDe(x)])}</b><span>${esc(REAL.profes[x.profesor_id]?.nombre || '')} · ${ult(x.id)}</span></div></div>`).join('')}</div></section>
    <section class="tarjeta conversacion">${g ? `<div><button class="btn sec solo-movil" id="gatras" style="padding:6px 10px;font-size:13px;margin-bottom:6px">← Clases</button><h2>${esc(MAT[claveDe(g)])}</h2><span style="font-size:13px;color:var(--gris)">${esc(REAL.profes[g.profesor_id]?.nombre || '')} · para todo el grupo</span></div>
     <div class="burbujas" id="gbb">${hilo.length ? (await Promise.all(hilo.map(m => burbujaC(m, C.yo)))).join('') : '<div class="vacio">Tu maestro todavía no manda avisos en esta clase.</div>'}</div>
-    <div class="campo" style="font-size:13px">Solo tu maestro escribe aquí. Si tienes una duda sobre una tarea, escríbela en los comentarios de esa tarea. <a href="#actividades" style="font-weight:600">Ir a tareas</a></div>` : `<div class="vacio">${ic('msg')}Elige una clase para ver sus avisos.</div>`}</section></div>`;
+` : `<div class="vacio">${ic('msg')}Elige una clase para ver sus avisos.</div>`}</section></div>`;
   const bb = cont.querySelector('#gbb'); if (bb) bb.scrollTop = bb.scrollHeight;
   cont.onclick = e => { const it = e.target.closest('[data-ga]'); if (it) { grupoAvisos = it.dataset.ga; return avisosDeClase(cont); }
     if (e.target.id === 'gatras') { grupoAvisos = null; cont.querySelector('.chat').classList.remove('abierto'); }
@@ -462,7 +462,7 @@ pintarTareasG = function (g) {
   }
   const hoy = hoy0(), ex = EVENTOS_CAL.filter(e => e.grupo === g && e.fin >= hoy);
   const sec = document.createElement('section'); sec.className = 'tarjeta';
-  sec.innerHTML = `<div class="fila"><div><h2>Fechas de examen</h2><span style="font-size:13px;color:var(--gris)">Los alumnos y sus papás las ven en su calendario y reciben el recordatorio unos días antes.</span></div><button class="btn sec" id="exnueva" style="padding:9px 14px;font-size:13px">+ Poner fecha</button></div>
+  sec.innerHTML = `<div class="fila"><div><h2>Fechas de examen</h2></div><button class="btn sec" id="exnueva" style="padding:9px 14px;font-size:13px">+ Poner fecha</button></div>
    <form id="exf" class="oculto" style="display:flex;flex-direction:column;gap:10px"><div class="form"><label>Fecha<input type="date" id="exd" required min="${aIso(fTxt(hoy))}"></label><label>Qué es<input id="ext" required value="Examen" placeholder="Ej. Examen del bloque 3"></label></div><label>Detalle (opcional)<input id="exx" placeholder="Ej. Temas 4 y 5 · traer calculadora"></label><button class="btn" type="submit">Guardar fecha</button></form>
    <div class="lista">${ex.map(e => `<div class="it"><span class="chip aviso" style="padding:6px 8px;min-width:58px;justify-content:center">${fCorta(fTxt(e.f))}</span><div class="t"><b>${esc(e.titulo)}</b><span>${rangoTxt(e)}${e.desc ? ' · ' + esc(e.desc) : ''}</span></div><button class="btn sec" data-quita-ex="${e.id}" style="padding:6px 10px;font-size:12px">Quitar</button></div>`).join('') || '<span style="font-size:13px;color:var(--gris)">Sin exámenes programados.</span>'}</div>`;
   gp.prepend(sec);
@@ -541,7 +541,7 @@ function padresReal() {
   <section class="hero portada" id="portada" style="background:linear-gradient(135deg,#0E6E8C,#0A4D63)"><span class="formas" aria-hidden="true"><i></i><i></i><i></i></span><p>${esc(FAMILIA.parentesco)} de</p><h2>${esc(HIJA.nombre)}</h2><p>${HIJA.nivel} · ${esc(HIJA.grado)} · ${esc(HIJA.grupo)}${HIJA.tutor ? ' · ' + (kinder || h.nivel === 'primaria' ? 'Titular: ' : 'Tutor(a): ') + esc(HIJA.tutor) : ''}</p></section>
   ${avisosHTML()}
   ${examenesHTML(`Los pone su maestro en el calendario; ${esc(REAL.hijo.nombre.split(' ')[0])} también los ve en su cuenta.`)}
-  ${ad.total ? `<a class="tarjeta" href="#padres-pagos" style="border:2px solid var(--mal);color:inherit"><div class="fila" style="align-items:flex-start"><div><span class="chip mal">Pago vencido</span><p style="margin:8px 0 2px">${ad.venc.map(p => esc(p.concepto)).join(', ')} · <b>${pesos(ad.total)}</b></p><span style="font-size:12px;color:var(--gris)">Venció el ${dIso(ad.venc[0].vence)}. Págalo desde Colegiaturas para evitar recargos.</span></div><span class="btn" style="padding:8px 12px;font-size:13px;white-space:nowrap">Ver pagos</span></div></a>` : ''}
+  ${ad.total ? `<a class="tarjeta" href="#padres-pagos" style="border:2px solid var(--mal);color:inherit"><div class="fila" style="align-items:flex-start"><div><span class="chip mal">Pago vencido</span><p style="margin:8px 0 2px">${ad.venc.map(p => esc(p.concepto)).join(', ')} · <b>${pesos(ad.total)}</b></p><span style="font-size:12px;color:var(--gris)">Venció el ${dIso(ad.venc[0].vence)}</span></div><span class="btn" style="padding:8px 12px;font-size:13px;white-space:nowrap">Ver pagos</span></div></a>` : ''}
   <div class="rejilla">
    <section class="tarjeta dato"><small>Hoy</small><b style="font-size:24px;color:${hoyTxt2.c}">${hoyTxt2.t}</b><span>${esc(hoyTxt2.s)}</span></section>
    ${kinder ? `<a class="tarjeta dato" href="#padres-escuela" style="color:inherit"><small>Notas de su maestra</small><b>${REAL.notas.length}</b><span>${REAL.notas[0] ? 'La última: ' + fCorta(dTs(REAL.notas[0].creado_en)) : 'Sin notas todavía'}</span></a>`
@@ -551,7 +551,7 @@ function padresReal() {
   </div>
   <section class="tarjeta"><div class="fila"><h2>Asistencia de esta semana</h2><a href="#padres-horario" class="chip" style="color:inherit">Entrada ${esc(HIJA.entrada)}</a></div>
    <div class="semana-asis" id="sasis" style="grid-template-columns:repeat(${semana.length},1fr)">${semana.map((x, i) => `<button type="button" data-dia="${i}" class="${x.est} ${diaSel === i ? 'sel' : ''}" title="${x.dia}: ${x.txt || 'por venir'}"><b>${x.dia.slice(0, 3)}</b><span>${x.d.getDate()}</span><small>${x.txt}</small>${x.llam.length ? '<em class="punto" style="position:absolute;top:6px;right:6px;min-width:16px;height:16px;font-size:10px;padding:0 4px">!</em>' : ''}</button>`).join('')}</div>
-   <span style="font-size:12px;color:var(--gris)">Toca un día para ver clase por clase si entró, si llegó tarde o si hubo un llamado de atención.</span>
+   
    <div id="ddia">${sel ? `<div class="fila" style="margin-top:4px"><h2 style="font-size:15px">${sel.dia} ${fCorta(sel.f)}</h2><button class="btn sec" id="dcerrar2" style="padding:6px 10px;font-size:12px">Cerrar</button></div>${detalleDiaReal(sel)}` : ''}</div></section>
   <div class="rejilla">
    <section class="tarjeta"><div class="fila"><h2>Lo que dicen sus maestros</h2><a href="#padres-escuela" style="font-size:13px;font-weight:600">Ver todo</a></div><div class="lista">${REAL.notas.slice(0, 3).map(notaIt).join('') || '<div class="vacio">Sin anotaciones por ahora.</div>'}</div></section>
@@ -559,7 +559,7 @@ function padresReal() {
   </div>
   <section class="tarjeta"><div class="fila"><h2>Avisarme por notificación</h2></div>
    ${[['llegada', 'Cuando su maestro pase lista'], ['falta', 'Si falta o llega tarde'], ['tareas', kinder ? 'Si hay una actividad nueva' : 'Si no entrega una tarea'], ['calif', kinder ? 'Cuando su maestra escriba una nota' : 'Cuando tenga una calificación nueva'], ['avisos', 'Avisos y recordatorios de la escuela']].map(([k, t]) => `<label class="interruptor"><span>${t}</span><input type="checkbox" data-notif="${k}" ${NOTIF_B[k] ? 'checked' : ''}><i></i></label>`).join('')}
-   <span style="font-size:12px;color:var(--gris)">Llegan a tu celular desde la plataforma. Sin grupos de WhatsApp.</span></section>
+   </section>
   <p class="aviso-proto">Prototipo · alumno y familia ficticios</p>`;
 }
 function padresEscuelaReal() {
@@ -567,8 +567,8 @@ function padresEscuelaReal() {
   const chip = x => x.st === 'calificada' ? `<span class="nota" style="color:${colorNota(x.e.calif)}">${num(x.e.calif)}</span>` : x.st === 'entregada' ? `<span class="chip ok">${kinder ? 'Hecha' : 'Entregada'}</span>` : x.st === 'sin entregar' ? `<span class="chip mal">${kinder ? 'No la hizo' : 'No la entregó'}</span>` : '<span class="chip">Por entregar</span>';
   const tareas = `<section class="tarjeta"><div class="fila"><h2>${kinder ? 'Actividades' : 'Tareas'}</h2><span class="chip">${ts.length}</span></div><div class="lista">${ts.map(x => `<div class="it"><div class="t"><b>${esc(x.t.titulo)}</b><span>${esc(MAT[claveDe(x.g)])} · ${kinder ? 'para el' : 'entrega'} ${x.t.entrega}${x.e?.coment ? ' · “' + esc(x.e.coment) + '”' : ''}</span></div>${chip(x)}</div>`).join('') || '<div class="vacio">Sin tareas.</div>'}</div></section>`;
   const notas = `<section class="tarjeta"><div class="fila"><h2>Lo que dicen sus maestros</h2><span class="chip">${REAL.notas.length}</span></div><div class="lista">${REAL.notas.map(notaIt).join('') || '<div class="vacio">Sin anotaciones por ahora.</div>'}</div></section>`;
-  if (kinder) return `<div class="rejilla">${notas}${tareas}</div><span style="font-size:13px;color:var(--gris);text-align:center">En kinder no hay calificaciones numéricas: la maestra registra cómo va con notas y actividades.</span>`;
-  return `<section class="tarjeta"><div class="fila"><h2>Calificaciones</h2><span class="chip">${esc(h.grado || '')}</span></div><span style="font-size:13px;color:var(--gris)">Cada materia con la forma de calificar de su maestro. Toca una para ver el detalle. * = periodo en curso.</span>
+  if (kinder) return `<div class="rejilla">${notas}${tareas}</div>`;
+  return `<section class="tarjeta"><div class="fila"><h2>Calificaciones</h2><span class="chip">${esc(h.grado || '')}</span></div>
     <div class="lista">${REAL.grupos.map(g => filaCalif(g.id, m, true)).join('')}</div></section>
    ${tareas}${notas}`;
 }
@@ -586,7 +586,7 @@ pintarPadres = function (r) {
     mn.onchange = e => { const c = e.target.closest('[data-notif]'); if (c) NOTIF_B[c.dataset.notif] = c.checked; };
   } else if (k === 'padres-horario') {
     const nombre = REAL.hijo.nombre.split(' ')[0];
-    marco(k, def[1], `<span style="font-size:14px;color:var(--gris)">Las clases de ${esc(nombre)} y qué maestro da cada una.</span>${V.horario()}
+    marco(k, def[1], `${V.horario()}
      <section class="tarjeta"><h2>Sus maestros</h2><div class="lista">${REAL.grupos.map(g => `<div class="it"><span class="avatar" style="width:40px;height:40px;font-size:12px;background:#0E6E8C">${iniciales(REAL.profes[g.profesor_id]?.nombre || '?')}</span><div class="t"><b>${esc(REAL.profes[g.profesor_id]?.nombre || 'Por asignar')}</b><span>${esc(MAT[claveDe(g)])} · ${horarioCorto(g)} · ${esc(g.aula || '')}</span></div></div>`).join('')}</div><a class="btn sec" href="#padres-mensajes" style="text-align:center">Escribir a un maestro</a></section>`);
     pintarHorario(bloqueActual().nombre); document.getElementById('hb').onclick = e => { const b = e.target.closest('button'); if (b) pintarHorario(b.dataset.b); };
   } else if (k === 'padres-escuela') marco(k, def[1], padresEscuelaReal());
@@ -640,7 +640,7 @@ function pantallaContrasena(yo, obligatoria) {
     <div class="logo" style="display:flex;gap:10px;align-items:center"><b style="width:38px;height:38px;border-radius:10px;background:var(--marca);color:#fff;display:grid;place-items:center">me</b><span style="font-weight:700">miescuela.com</span></div>
     <h2>${obligatoria ? `Hola, ${esc(yo.nombre.split(' ')[0])}. Crea tu contraseña` : 'Cambiar contraseña'}</h2>
     <span style="font-size:14px;color:var(--gris)">${obligatoria ? 'Entraste con la contraseña que te dio la escuela. Antes de seguir, crea una que solo tú conozcas. Control escolar no podrá verla.' : 'Escribe tu nueva contraseña. Control escolar no puede verla.'}</span>
-    <label>Usuario<input value="${esc(yo.usuario || '')}" disabled></label>
+    <label>Matrícula<input value="${esc(yo.usuario || '')}" disabled></label>
     <label>Nueva contraseña<input type="password" id="pc1" autocomplete="new-password" required></label>
     <label>Repítela<input type="password" id="pc2" autocomplete="new-password" required></label>
     <div class="req-clave" id="pcreq"></div>

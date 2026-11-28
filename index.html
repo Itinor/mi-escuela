@@ -359,6 +359,9 @@ h1,h2,h3{font-weight:600;letter-spacing:-.015em}
 .cred b{display:block}.cred span{font-size:12.5px;color:var(--gris)}
 .cred .cv small{display:block;font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:.05em}
 .cred code{font:600 19px/1.3 ui-monospace,'SF Mono',Consolas,monospace;letter-spacing:.04em}
+.cred.con-qr{grid-template-columns:1.3fr .9fr .9fr auto}
+.cred .qr{display:flex;flex-direction:column;align-items:center;gap:2px}.cred .qr svg{width:104px;height:104px;display:block}.cred .qr small{font-size:10.5px;color:var(--gris);text-align:center;max-width:120px;line-height:1.25}
+@media (max-width:560px){.cred.con-qr{grid-template-columns:1fr 1fr}.cred .qr{grid-column:span 2}}
 @media (max-width:560px){.cred{grid-template-columns:1fr 1fr}.cred>div:first-child{grid-column:span 2}}
 @media print{body>*:not(.hoja-acc-fondo){display:none!important}.hoja-acc-fondo{position:static;background:none;padding:0}.no-imprimir{display:none!important}.hoja-papel{box-shadow:none;padding:0}}
 .familia{border:1px solid var(--linea);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column}
@@ -1377,7 +1380,7 @@ function pintarKardex(ciclo){
 
 function pintar(){
  let r=(location.hash||'').slice(1)||(typeof conCuentas==='function'&&conCuentas()?'entrar':'inicio');
- if(r==='entrar'||r==='salir-c'||r==='c'||r.startsWith('c/'))return window.pintarConectado?pintarConectado(r):null;
+ if(r==='entrar'||r==='salir-c'||r==='c'||r.startsWith('c/')||r.startsWith('llave/'))return window.pintarConectado?pintarConectado(r):null;
  if(REAL&&window.guardaReal){const r2=guardaReal(r);if(r2!==r){location.hash='#'+r2;return}}
  if(GRAB.rec){GRAB.cancelar=true;GRAB.rec.stop()}
  VISOR.cerrar();document.querySelector('.menu-g')?.remove();document.querySelectorAll('.visor-fondo').forEach(x=>x.remove());
@@ -1412,8 +1415,9 @@ document.addEventListener('scroll',e=>{const el=e.target===document?document.doc
 const arranque=()=>window.arrancar?arrancar():pintar();
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',arranque);else arranque();
 </script>
-<script src="config.js?v=20261128a"></script>
-<script src="conectado.js?v=20261128a"></script>
-<script src="real.js?v=20261128a"></script>
+<script src="config.js?v=20261128b"></script>
+<script src="qr.js?v=20261128b"></script>
+<script src="conectado.js?v=20261128b"></script>
+<script src="real.js?v=20261128b"></script>
 </body>
 </html>

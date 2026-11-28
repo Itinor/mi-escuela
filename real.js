@@ -639,7 +639,7 @@ function pantallaContrasena(yo, obligatoria) {
   raiz.innerHTML = `<div class="login"><form class="tarjeta" id="pcf" style="max-width:440px;width:100%;display:flex;flex-direction:column;gap:12px">
     <div class="logo" style="display:flex;gap:10px;align-items:center"><b style="width:38px;height:38px;border-radius:10px;background:var(--marca);color:#fff;display:grid;place-items:center">me</b><span style="font-weight:700">miescuela.com</span></div>
     <h2>${obligatoria ? `Hola, ${esc(yo.nombre.split(' ')[0])}. Crea tu contraseña` : 'Cambiar contraseña'}</h2>
-    <span style="font-size:14px;color:var(--gris)">${obligatoria ? 'Entraste con la contraseña que te dio la escuela. Antes de seguir, crea una que solo tú conozcas. Control escolar no podrá verla.' : 'Escribe tu nueva contraseña. Control escolar no puede verla.'}</span>
+    <span style="font-size:14px;color:var(--gris)">${obligatoria ? 'Entraste con el acceso que te dio la escuela. Antes de seguir, crea una que solo tú conozcas. Control escolar no podrá verla.' : 'Escribe tu nueva contraseña. Control escolar no puede verla.'}</span>
     <label>Matrícula<input value="${esc(yo.usuario || '')}" disabled></label>
     <label>Nueva contraseña<input type="password" id="pc1" autocomplete="new-password" required></label>
     <label>Repítela<input type="password" id="pc2" autocomplete="new-password" required></label>
@@ -660,7 +660,7 @@ function pantallaContrasena(yo, obligatoria) {
     catch (x) { f.querySelector('#pcmsg').textContent = 'No se pudo guardar: ' + (/same|different/i.test(x.message) ? 'debe ser distinta de la anterior.' : x.message); btn.disabled = false; } };
   // Transparencia: la persona ve quién creó o restableció su acceso
   L('accesos_log', {persona_id: yo.id}, {orden: 'fecha', desc: true, limite: 5}).then(l => { if (!l.length) return;
-    f.querySelector('#pclog').innerHTML = `<div style="border-top:1px solid var(--linea);padding-top:10px;font-size:12.5px;color:var(--gris)"><b style="color:var(--tinta)">Movimientos de tu acceso</b>${l.map(x => `<div>${{creado: 'Acceso creado por la escuela', restablecido: 'Contraseña restablecida por control escolar', cambiada: 'Cambiaste tu contraseña'}[x.accion]} · ${hora(x.fecha)}</div>`).join('')}</div>`; }).catch(() => {});
+    f.querySelector('#pclog').innerHTML = `<div style="border-top:1px solid var(--linea);padding-top:10px;font-size:12.5px;color:var(--gris)"><b style="color:var(--tinta)">Movimientos de tu acceso</b>${l.map(x => `<div>${{creado: 'Acceso creado por la escuela', restablecido: 'Contraseña restablecida por control escolar', cambiada: 'Cambiaste tu contraseña', llave: 'Entraste con tu código QR'}[x.accion]} · ${hora(x.fecha)}</div>`).join('')}</div>`; }).catch(() => {});
 }
 window.pantallaContrasena = pantallaContrasena;
 function pantallaCarga(yo) {
@@ -675,8 +675,17 @@ async function entrarReal(yo, r) {
   if (location.hash !== '#' + destino) history.replaceState(null, '', '#' + destino);
   try { pintar(); } catch (x) { console.error(x); mostrarError(x); }
 }
+// Código QR: abre la sesión con la llave de un solo uso y pide crear la contraseña propia.
+async function canjearLlave(llave) {
+  document.getElementById('raiz').innerHTML = `<div class="login"><div style="color:#fff;text-align:center">Abriendo tu acceso…</div></div>`;
+  try { try { await db().salir(); } catch {} C.yo = null;
+    const r = await db().rpc('canjear_llave', {p_llave: llave}); await db().entrar(r.usuario, r.contrasena);
+    history.replaceState(null, '', '#c'); location.reload(); }
+  catch (x) { history.replaceState(null, '', '#entrar'); vistaEntrar(/ya se usó|venció|no es válido/i.test(x.message) ? x.message : 'No se pudo abrir el código: ' + x.message); }
+}
 const pcOrig = pintarConectado;
 window.pintarConectado = async r => {
+  if (r.startsWith('llave/')) return canjearLlave(decodeURIComponent(r.slice(6)));
   if (r === 'salir-c' && REAL) { try { await db().salir(); } catch {} history.replaceState(null, '', '#entrar'); location.reload(); return; }
   if (r === 'entrar' || r === 'c' || r.startsWith('c/')) {
     let yo = null; try { yo = await quienSoy(); } catch {}
@@ -689,6 +698,7 @@ window.pintarConectado = async r => {
 window.arrancar = async () => {
   if (!conCuentas()) return pintar();
   const r = (location.hash || '').slice(1);
+  if (r.startsWith('llave/')) return canjearLlave(decodeURIComponent(r.slice(6)));
   let yo = null; try { yo = await quienSoy(); } catch { return pintar(); }
   if (!yo) return pintar();
   if (yo.rol === 'admin') { if (!(r === 'c' || r.startsWith('c/'))) history.replaceState(null, '', '#c'); return pintar(); }

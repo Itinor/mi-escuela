@@ -881,17 +881,23 @@ function familias(personas, tutores) {
   for (const p of personas.filter(p => p.rol === 'alumno' || p.rol === 'padre')) (fams[raiz(p.id)] ??= []).push(p);
   return Object.values(fams).map(m => ({hijos: m.filter(p => p.rol === 'alumno').sort((a, b) => a.nombre.localeCompare(b.nombre)), papas: m.filter(p => p.rol === 'padre')})).filter(f => f.hijos.length);
 }
-function hojaAccesos(items, titulo) {
+function hojaAccesos(items, titulo, correos = []) {
   document.querySelector('.hoja-acc-fondo')?.remove();
   const url = location.origin + location.pathname;
   const d = document.createElement('div'); d.className = 'hoja-acc-fondo';
-  d.innerHTML = `<div class="hoja-acc"><div class="no-imprimir fila" style="gap:8px;flex-wrap:wrap"><span style="font-size:13px;color:var(--mal);font-weight:600">${ic('candado', 'style="width:14px;height:14px;vertical-align:-2px"')} Las contraseñas solo se ven ahora. Imprímelas o anótalas antes de cerrar.</span><div style="display:flex;gap:8px"><button class="btn" id="hprint">Imprimir</button><button class="btn sec" id="hcerrar">Cerrar</button></div></div>
+  d.innerHTML = `<div class="hoja-acc"><div class="no-imprimir fila" style="gap:8px;flex-wrap:wrap"><span style="font-size:13px;color:var(--mal);font-weight:600">${ic('candado', 'style="width:14px;height:14px;vertical-align:-2px"')} Las contraseñas solo se ven ahora. Imprímelas o anótalas antes de cerrar.</span><div style="display:flex;gap:8px;flex-wrap:wrap">${correos.length && items.some(x => x.llave) ? '<button class="btn sec" id="hcorreo">Enviar por correo</button>' : ''}<button class="btn" id="hprint">Imprimir</button><button class="btn sec" id="hcerrar">Cerrar</button></div></div>
     <div class="hoja-papel"><div class="fila"><div class="logo" style="display:flex;gap:10px;align-items:center"><b style="width:38px;height:38px;border-radius:10px;background:var(--marca);color:#fff;display:grid;place-items:center">me</b><span style="font-weight:700">miescuela.com</span></div><span style="font-size:12px;color:var(--gris)">${new Date().toLocaleDateString('es-MX', {day: 'numeric', month: 'long', year: 'numeric'})}</span></div>
      <h2 style="margin:14px 0 2px">${esc(titulo)}</h2><p style="margin:0 0 14px;font-size:13px;color:var(--gris)">Entra en <b>${esc(url)}</b> con tu matrícula y contraseña. La primera vez te pediremos crear tu propia contraseña. Documento confidencial: guárdalo en un lugar seguro.</p>
-     ${items.map(x => `<div class="cred"><div><b>${esc(x.nombre)}</b><span>${esc(x.que)}</span></div>${x.contrasena ? `<div class="cv"><small>Matrícula</small><code>${esc(x.usuario)}</code></div><div class="cv"><small>Contraseña</small><code>${esc(x.contrasena)}</code></div>` : `<div class="cv" style="grid-column:span 2"><small>Acceso</small><span>${esc(x.nota || 'Ya tiene acceso; usa la contraseña que creó.')}</span></div>`}</div>`).join('')}
+     ${items.map(x => `<div class="cred ${x.llave ? 'con-qr' : ''}"><div><b>${esc(x.nombre)}</b><span>${esc(x.que)}</span></div>${x.contrasena ? `<div class="cv"><small>Matrícula</small><code>${esc(x.usuario)}</code></div><div class="cv"><small>Contraseña</small><code>${esc(x.contrasena)}</code></div>${x.llave && window.QR ? `<div class="qr">${QR.svg(url + '#llave/' + x.llave)}<small>Escanéalo con la cámara para entrar</small></div>` : ''}` : `<div class="cv" style="grid-column:span 2"><small>Acceso</small><span>${esc(x.nota || 'Ya tiene acceso; usa la contraseña que creó.')}</span></div>`}</div>`).join('')}
      <p style="font-size:12px;color:var(--gris);margin:14px 0 0">¿Olvidaste tu contraseña? Pídela en control escolar. Para restablecerla te pedirán el correo que registraste en la inscripción. Control escolar no puede ver tu contraseña.</p></div></div>`;
   document.body.appendChild(d);
   d.querySelector('#hprint').onclick = () => print();
+  // Respaldo por correo: matrícula y enlace de acceso (el mismo del QR) de cada quien; la contraseña va solo en el papel.
+  d.querySelector('#hcorreo')?.addEventListener('click', () => {
+    const cuerpo = `${titulo}\n\nSi pierdes la hoja impresa, aquí está el acceso de cada quien. Abre el enlace en el celular para entrar y crear tu contraseña (cada enlace sirve una sola vez y vence en 30 días).\n\n` +
+      items.filter(x => x.llave).map(x => `${x.nombre}\nMatrícula: ${x.usuario}\nEntrar: ${url}#llave/${x.llave}`).join('\n\n') + `\n\nSi un enlace ya no funciona, pide uno nuevo en control escolar.`;
+    location.href = `mailto:${correos.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(titulo + ' · miescuela.com')}&body=${encodeURIComponent(cuerpo)}`;
+  });
   d.querySelector('#hcerrar').onclick = () => { if (confirm('Al cerrar ya no se podrán volver a ver estas contraseñas. ¿Ya las imprimiste o anotaste?')) d.remove(); };
 }
 const ROL_TXT = {alumno: 'Alumno', padre: 'Familia', profesor: 'Profesor'};
@@ -916,7 +922,7 @@ async function vAdminAccesos() {
         ${f.hijos.map(h => filaP(h, `Alumno · ${NIVELES[h.nivel] || ''} · ${salon(h)}`)).join('')}${f.papas.map(p => filaP(p, `${parentesco(p, f.hijos.find(h => tutores.some(t => t.padre_id === p.id && t.alumno_id === h.id)) || f.hijos[0])} de ${f.hijos.filter(h => tutores.some(t => t.padre_id === p.id && t.alumno_id === h.id)).map(h => h.nombre.split(' ')[0]).join(' y ')}`)).join('')}</div>`; }).join('') || '<div class="vacio">Sin resultados.</div>'}
     ${fams.length > 40 ? `<span style="font-size:13px;color:var(--gris)">Se muestran 40 de ${fams.length}. Busca para encontrar a una familia.</span>` : ''}</div></section>
    <section class="tarjeta"><h2>Profesores</h2><div class="lista">${profes.map(p => `<div class="familia"><div class="fila" style="flex-wrap:wrap;gap:8px">${filaP(p, 'Profesor · ' + (p.grado || ''))}${p.auth_id ? '' : `<button class="btn" data-hojap="${p.id}" style="padding:8px 12px;font-size:13px">Crear acceso e imprimir</button>`}</div></div>`).join('') || '<div class="vacio">Sin resultados.</div>'}</div></section>
-   <section class="tarjeta"><h2>Registro de accesos</h2><div class="lista">${log.map(l => `<div class="it" style="padding:7px 0"><span class="chip ${l.accion === 'restablecido' ? 'aviso' : l.accion === 'cambiada' ? 'ok' : ''}" style="white-space:nowrap">${{creado: 'Acceso creado', restablecido: 'Restablecida', cambiada: 'La cambió su dueño'}[l.accion]}</span><div class="t"><b>${esc(P[l.persona_id]?.nombre || 'Persona')}</b><span>${l.hecho_por && l.hecho_por !== l.persona_id ? 'por ' + esc(P[l.hecho_por]?.nombre || 'control escolar') + ' · ' : ''}${l.detalle ? esc(l.detalle) + ' · ' : ''}${hora(l.fecha)}</span></div></div>`).join('') || '<div class="vacio">Sin movimientos.</div>'}</div></section>`;
+   <section class="tarjeta"><h2>Registro de accesos</h2><div class="lista">${log.map(l => `<div class="it" style="padding:7px 0"><span class="chip ${l.accion === 'restablecido' ? 'aviso' : l.accion === 'cambiada' ? 'ok' : ''}" style="white-space:nowrap">${{creado: 'Acceso creado', restablecido: 'Restablecida', cambiada: 'La cambió su dueño', llave: 'Entró con QR'}[l.accion]}</span><div class="t"><b>${esc(P[l.persona_id]?.nombre || 'Persona')}</b><span>${l.hecho_por && l.hecho_por !== l.persona_id ? 'por ' + esc(P[l.hecho_por]?.nombre || 'control escolar') + ' · ' : ''}${l.detalle ? esc(l.detalle) + ' · ' : ''}${hora(l.fecha)}</span></div></div>`).join('') || '<div class="vacio">Sin movimientos.</div>'}</div></section>`;
   const q2 = main().querySelector('#acq'); q2.oninput = () => { clearTimeout(q2._t); q2._t = setTimeout(async () => { st.q = q2.value; const p = q2.selectionStart; await vAdminAccesos(); const q3 = main().querySelector('#acq'); q3.focus(); q3.setSelectionRange(p, p); }, 250); };
   const crearYHoja = async (lista, titulo) => {
     const items = [];
@@ -924,9 +930,10 @@ async function vAdminAccesos() {
       const hijosDe = tutores.filter(t => t.padre_id === p.id).map(t => P[t.alumno_id]).filter(Boolean);
       const que = p.rol === 'alumno' ? `Alumno · ${NIVELES[p.nivel] || ''} · ${salon(p)}` : p.rol === 'padre' ? `${hijosDe.length ? parentesco(p, hijosDe[0]) + ' de ' + hijosDe.map(h => h.nombre.split(' ')[0]).join(' y ') : 'Mamá, papá o tutor'}` : 'Profesor';
       if (p.auth_id) { items.push({nombre: p.nombre, que, nota: `Ya tiene acceso (matrícula ${p.usuario}). Si olvidó su contraseña, restablécela.`}); continue; }
-      const r = await db().rpc('crear_acceso', {p_persona: p.id}); items.push({nombre: p.nombre, que, usuario: r.usuario, contrasena: r.contrasena});
+      const r = await db().rpc('crear_acceso', {p_persona: p.id}); items.push({nombre: p.nombre, que, usuario: r.usuario, contrasena: r.contrasena, llave: r.llave});
     }
-    await vAdminAccesos(); hojaAccesos(items, titulo);
+    const correos = [...new Set(lista.filter(p => p.correo && (p.rol !== 'alumno' || (edadDe(p.fecha_nacimiento) ?? 0) >= 18)).map(p => p.correo))];
+    await vAdminAccesos(); hojaAccesos(items, titulo, correos);
   };
   main().onclick = async e => {
     const h = e.target.closest('[data-hoja]'); if (h) { const f = fams.find(x => x.hijos[0].id === h.dataset.hoja); h.disabled = true;
@@ -936,6 +943,6 @@ async function vAdminAccesos() {
   };
   main().onsubmit = async e => { const f = e.target.closest('[data-restf]'); if (!f) return; e.preventDefault(); const p = P[f.dataset.restf], b = f.querySelector('button'); b.disabled = true;
     try { const r = await db().rpc('restablecer_acceso', {p_persona: p.id, p_correo: f.elements.correo.value}); st.abierto = null; await vAdminAccesos();
-      hojaAccesos([{nombre: p.nombre, que: ROL_TXT[p.rol] || '', usuario: r.usuario, contrasena: r.contrasena}], 'Nueva contraseña de ' + p.nombre); }
+      hojaAccesos([{nombre: p.nombre, que: ROL_TXT[p.rol] || '', usuario: r.usuario, contrasena: r.contrasena, llave: r.llave}], 'Nueva contraseña de ' + p.nombre, [f.elements.correo.value.trim().toLowerCase()]); }
     catch (x) { alert(x.message); b.disabled = false; } };
 }

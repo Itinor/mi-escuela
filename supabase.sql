@@ -8,7 +8,7 @@
 create extension if not exists pgcrypto with schema extensions;
 
 -- ---------- Limpieza (para poder correrlo otra vez) ----------
-drop table if exists public.accesos_log, public.movimientos, public.pagos, public.calendario, public.historial, public.capturas, public.formas_calificar, public.avisos_leidos, public.avisos,
+drop table if exists public.llaves, public.accesos_log, public.movimientos, public.pagos, public.calendario, public.historial, public.capturas, public.formas_calificar, public.avisos_leidos, public.avisos,
   public.anotaciones, public.mensajes, public.entregas, public.tareas, public.asistencia,
   public.tutores, public.inscripciones, public.grupos, public.personas cascade;
 delete from auth.identities where user_id in (select id from auth.users where email like '%@escuela.test');
@@ -214,10 +214,19 @@ create table public.movimientos (
 create table public.accesos_log (
   id         bigint generated always as identity primary key,
   persona_id uuid not null references public.personas(id) on delete cascade,
-  accion     text not null check (accion in ('creado','restablecido','cambiada')),
+  accion     text not null check (accion in ('creado','restablecido','cambiada','llave')),
   hecho_por  uuid references public.personas(id) on delete set null,
   detalle    text,
   fecha      timestamptz not null default now()
+);
+
+-- Llaves de acceso (código QR): de un solo uso, vencen en 30 días. Solo se guarda su huella, nunca la llave.
+create table public.llaves (
+  huella     text primary key,
+  persona_id uuid not null references public.personas(id) on delete cascade,
+  vence      timestamptz not null default now() + interval '30 days',
+  usada_en   timestamptz,
+  creada_en  timestamptz not null default now()
 );
 
 create index on public.asistencia (alumno_id, fecha);
@@ -276,6 +285,7 @@ alter table public.pagos enable row level security;
 alter table public.historial enable row level security;
 alter table public.movimientos enable row level security;
 alter table public.accesos_log enable row level security;
+alter table public.llaves enable row level security;   -- sin políticas: solo las funciones de abajo la usan
 create policy "ver registro de accesos" on public.accesos_log for select to authenticated using (public.es_admin() or persona_id = public.mi_persona());
 create policy "admin maneja movimientos" on public.movimientos for all to authenticated using (public.es_admin()) with check (public.es_admin());
 
@@ -417,7 +427,30 @@ begin
   values (gen_random_uuid(), u, u::text, jsonb_build_object('sub', u::text, 'email', v_correo, 'email_verified', true), 'email', now(), now(), now());
   update public.personas set auth_id = u, usuario = v_usuario, debe_cambiar = true where id = p_persona;
   insert into public.accesos_log (persona_id, accion, hecho_por) values (p_persona, 'creado', public.mi_persona());
-  return json_build_object('usuario', v_usuario, 'contrasena', clave);
+  return json_build_object('usuario', v_usuario, 'contrasena', clave, 'llave', public.nueva_llave(p_persona));
+end $$;
+create or replace function public.nueva_llave(p_persona uuid) returns text language plpgsql security definer set search_path = public, extensions as $$
+declare llave text;
+begin
+  select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', 1 + (get_byte(b, i) % 56), 1), '') into llave
+  from (select extensions.gen_random_bytes(24) b) x, generate_series(0, 23) i;
+  update public.llaves set usada_en = now() where persona_id = p_persona and usada_en is null;   -- la anterior deja de servir
+  insert into public.llaves (huella, persona_id) values (encode(extensions.digest(llave, 'sha256'), 'hex'), p_persona);
+  return llave;
+end $$;
+-- Canjear una llave (al escanear el QR): da una contraseña temporal para entrar y pedir la propia. Funciona sin haber entrado.
+create or replace function public.canjear_llave(p_llave text) returns json language plpgsql security definer set search_path = public, extensions as $$
+declare l public.llaves; p public.personas; clave text := public.clave_aleatoria();
+begin
+  select * into l from public.llaves where huella = encode(extensions.digest(coalesce(p_llave, ''), 'sha256'), 'hex') for update;
+  if l.huella is null or l.usada_en is not null or l.vence < now() then raise exception 'Este código ya se usó o venció. Pide uno nuevo en control escolar.'; end if;
+  select * into p from public.personas where id = l.persona_id;
+  if p.auth_id is null or p.estado <> 'activo' then raise exception 'Este código ya no es válido. Pide uno nuevo en control escolar.'; end if;
+  update public.llaves set usada_en = now() where huella = l.huella;
+  update auth.users set encrypted_password = crypt(clave, gen_salt('bf')), updated_at = now() where id = p.auth_id;
+  update public.personas set debe_cambiar = true where id = p.id;
+  insert into public.accesos_log (persona_id, accion, detalle) values (p.id, 'llave', 'Entró con su código QR');
+  return json_build_object('usuario', p.usuario, 'contrasena', clave);
 end $$;
 -- Restablecer: solo si quien lo pide da el correo que la escuela tiene registrado (el suyo o, si es alumno, el de su mamá o papá).
 create or replace function public.restablecer_acceso(p_persona uuid, p_correo text) returns json language plpgsql security definer set search_path = public, extensions as $$
@@ -436,13 +469,15 @@ begin
     'Confirmado con el correo ' || regexp_replace(lower(trim(p_correo)), '^(.).*(@.*)$', '\1•••\2'));
   insert into public.mensajes (de, para, texto) values (public.mi_persona(), p_persona,
     'Control escolar restableció tu contraseña el ' || to_char(now() at time zone 'America/Mexico_City', 'DD/MM/YYYY HH24:MI') || '. Al entrar te pediremos crear una nueva. Si tú no lo pediste, avísanos.');
-  return json_build_object('usuario', p.usuario, 'contrasena', clave);
+  return json_build_object('usuario', p.usuario, 'contrasena', clave, 'llave', public.nueva_llave(p_persona));
 end $$;
 -- Quien entra cambia su contraseña (con su propia sesión); esto solo deja el registro y quita el aviso.
 create or replace function public.contrasena_cambiada() returns void language sql security definer set search_path = public as $$
   update public.personas set debe_cambiar = false where auth_id = auth.uid();
+  update public.llaves set usada_en = now() where usada_en is null and persona_id = (select id from public.personas where auth_id = auth.uid());   -- su código QR deja de servir
   insert into public.accesos_log (persona_id, accion, hecho_por) select id, 'cambiada', id from public.personas where auth_id = auth.uid(); $$;
-revoke execute on function public.clave_aleatoria(), public.nuevo_usuario(text) from authenticated, anon, public;
+revoke execute on function public.clave_aleatoria(), public.nuevo_usuario(text), public.nueva_llave(uuid) from authenticated, anon, public;
+grant execute on function public.canjear_llave(text) to anon, authenticated;
 
 -- ---------- Archivos: entregas de tareas y adjuntos de mensajes (privados) ----------
 insert into storage.buckets (id, name, public) values ('entregas','entregas',false), ('adjuntos','adjuntos',false) on conflict (id) do nothing;
